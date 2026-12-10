@@ -168,6 +168,18 @@ npm install                            # 図を描く道具 (tommie-fence) を�
 | `docs/` | 検討メモ (英語版は `*.en.md`)。`docs/out/` は図の SVG |
 | `scripts/figures.py` | `docs/` の回路図とグラフを SVG に描く |
 
+## 図の描き方
+
+この README と `docs/` のメモの回路図とグラフは、[tommie-fence](https://github.com/tommie-jp/tommie-fence) で描いています。
+回路図は [circuit-fence](https://github.com/tommie-jp/tommie-fence/tree/main/packages/circuit-fence)、グラフは [graph-fence](https://github.com/tommie-jp/tommie-fence/tree/main/packages/graph-fence) です。
+どちらも Markdown の中に YAML のフェンス (` ```circuit `・` ```graph `) として書き、部品・つなぎ方・データを文字で持ちます。
+
+GitHub はフェンスを図にしないので、`scripts/figures.py` がフェンスを SVG (`docs/out/`) に描き、フェンスの直後にその画像の行を置いています。
+フェンスの 1 行目のコメント (`# 回路図 (tommie-fence の circuit フェンス)` など) は、何の図かを示す名札です。
+画像の行と名札はスクリプトが書くので、図を直すときはフェンスだけを直して `scripts.figures` を回します。
+VS Code に tommie-fence の拡張 ([Releases](https://github.com/tommie-jp/tommie-fence/releases) の `.vsix`) を入れると、Markdown のプレビューでフェンスがそのまま図になります。
+何も入れずに試すなら、ブラウザで動く [playground](https://tommie-jp.github.io/tommie-fence/) があります。
+
 ## 検討メモ
 
 メモは日本語です。どれも結論から書いてあります。右の列は英語版 (訳) へのリンクです。

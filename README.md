@@ -168,6 +168,18 @@ npm install                            # install the drawing tools (tommie-fence
 | `docs/` | Design notes in Japanese, with English translations (`*.en.md`). `docs/out/` holds the figures as SVG |
 | `scripts/figures.py` | Draws the schematics and graphs in `docs/` as SVG |
 
+## Figures
+
+The schematics and graphs in this README and in the notes under `docs/` are drawn with [tommie-fence](https://github.com/tommie-jp/tommie-fence):
+[circuit-fence](https://github.com/tommie-jp/tommie-fence/tree/main/packages/circuit-fence) for the schematics and [graph-fence](https://github.com/tommie-jp/tommie-fence/tree/main/packages/graph-fence) for the graphs.
+Both are written inside the Markdown as YAML fences (` ```circuit `, ` ```graph `), so the parts, connections and data are kept as text.
+
+GitHub does not render the fences, so `scripts/figures.py` draws each one as SVG (`docs/out/`) and puts an image line right after it.
+The comment on the first line of each fence (such as `# Schematic (tommie-fence circuit fence)`) is a label saying what the figure is.
+The script writes the image lines and the labels, so to change a figure, edit only the fence and run `scripts.figures`.
+With the tommie-fence extension in VS Code (the `.vsix` on the [releases page](https://github.com/tommie-jp/tommie-fence/releases)), the Markdown preview shows the fences as figures.
+To try the fences without installing anything, use the [playground](https://tommie-jp.github.io/tommie-fence/), which runs in the browser.
+
 ## Design notes
 
 Each note starts with its conclusion. The notes were written in Japanese; the links below go to the English translations, and each translation links to its Japanese original.
