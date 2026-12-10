@@ -1,7 +1,7 @@
 # Figures for the README
 
 The sources of the figures in [README.md](../README.md). The README holds no fences, only the SVGs drawn here.
-The circuits and numbers are those of [04-計算方法.md](04-計算方法.md) and [02-WDFとSPICEのシミュレーション結果.md](02-WDFとSPICEのシミュレーション結果.md).
+The circuits and numbers are those of [04-how-the-computation-works.en.md](04-how-the-computation-works.en.md) and [02-wdf-vs-spice-results.en.md](02-wdf-vs-spice-results.en.md).
 The Japanese version is [00-READMEの図.md](00-READMEの図.md). Change both together.
 
 ## The example circuit
@@ -32,6 +32,7 @@ style:
 ```graph
 # Graph (tommie-fence graph fence)
 title: Fig. 2 Node voltages settle within 10 ticks
+lang: en
 x: Ticks 0..10
 y: Voltage V 0..1.2
 lines:
@@ -95,6 +96,7 @@ style:
 ```graph
 # Graph (tommie-fence graph fence)
 title: Fig. 4 Detector output matches LTspice within 9.5 mV
+lang: en
 x: Time ms 0..3
 y: Voltage V -2..2
 lines:
@@ -389,7 +391,7 @@ lines:
     - 2.97917 0.7135
     - 2.98958 0.7061
     - 3.00000 0.6988
-data: 02-wdf-detector.csv 計算
+data: 02-wdf-detector.csv computed
 colors:
   LTspice V: blue
   WDF V: red

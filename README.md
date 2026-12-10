@@ -75,7 +75,7 @@ In the example circuit, the voltages are correct to six digits after 10 ticks.
 
 ![Fig. 2 Node voltages settle within 10 ticks](docs/out/graph/00-readme-figures.en-1.svg)
 
-The equations and a worked example are in [docs/04-計算方法.md](docs/04-計算方法.md).
+The equations and a worked example are in [docs/04-how-the-computation-works.en.md](docs/04-how-the-computation-works.en.md).
 
 ### Capacitors and inductors advance by the trapezoidal rule
 
@@ -98,7 +98,7 @@ For example, a 100 nF capacitor at 48 kHz (`Δt` = 20.8 µs) looks like a resist
 - In exchange, oscillations slow down slightly as their frequency approaches the sample rate (a 1.6 kHz oscillation at 48 kHz comes out 0.36% low).
 
 The method uses the same waves and trapezoidal rule as wave digital filters (WDF). Unlike a textbook WDF, it does not rearrange the circuit into a tree; it iterates until the waves settle.
-When the notes say "WDF", they mean this variant (how it relates to existing methods is in [docs/03-SIMなど先行研究との関係.md](docs/03-SIMなど先行研究との関係.md)).
+When the notes say "WDF", they mean this variant (how it relates to existing methods is in [docs/03-relation-to-sim-and-prior-work.en.md](docs/03-relation-to-sim-and-prior-work.en.md)).
 
 ## What has been checked
 
@@ -110,13 +110,13 @@ The waveforms of the reference model are compared with LTspice running the same 
 
 | Question | Result | Note |
 | --- | --- | --- |
-| Does it give the same answer as LTspice? | All 11 circuits tried (passive circuits, diodes, the 2SC1815 transistor) head to the same answer. The difference comes from the coarse 48 kHz time step | [02](docs/02-WDFとSPICEのシミュレーション結果.md) |
-| Is it usable in the audio band? | At 48 kHz and 32 ticks, 7 circuits stay within 1% of the signal swing from LTspice. 3 more do so once the tick count or the sample rate is doubled | [02](docs/02-WDFとSPICEのシミュレーション結果.md) |
-| Does it always converge? | Linear circuits (voltage source, R, C, L) always converge (a proof outline, plus numbers for 6 circuits). The same argument holds for diodes. There is no guarantee for transistors | [07](docs/07-収束の理論と正帰還の回路と線の抵抗.md) |
-| Does positive feedback make it run away? | A Schmitt trigger, an astable multivibrator and a Colpitts oscillator did not diverge, and approached the LTspice answer | [07](docs/07-収束の理論と正帰還の回路と線の抵抗.md) |
-| How many ticks does it need? | The shape of the circuit decides, not the number of parts. A bridge needs 10 to 20 ticks. For circuits without loops, a better choice of line resistance cuts the count sharply (a chain of 64 resistors: 13874 ticks → 65 ticks) | [04](docs/04-計算方法.md), [07](docs/07-収束の理論と正帰還の回路と線の抵抗.md) |
+| Does it give the same answer as LTspice? | All 11 circuits tried (passive circuits, diodes, the 2SC1815 transistor) head to the same answer. The difference comes from the coarse 48 kHz time step | [02](docs/02-wdf-vs-spice-results.en.md) |
+| Is it usable in the audio band? | At 48 kHz and 32 ticks, 7 circuits stay within 1% of the signal swing from LTspice. 3 more do so once the tick count or the sample rate is doubled | [02](docs/02-wdf-vs-spice-results.en.md) |
+| Does it always converge? | Linear circuits (voltage source, R, C, L) always converge (a proof outline, plus numbers for 6 circuits). The same argument holds for diodes. There is no guarantee for transistors | [07](docs/07-convergence-feedback-and-line-resistance.en.md) |
+| Does positive feedback make it run away? | A Schmitt trigger, an astable multivibrator and a Colpitts oscillator did not diverge, and approached the LTspice answer | [07](docs/07-convergence-feedback-and-line-resistance.en.md) |
+| How many ticks does it need? | The shape of the circuit decides, not the number of parts. A bridge needs 10 to 20 ticks. For circuits without loops, a better choice of line resistance cuts the count sharply (a chain of 64 resistors: 13874 ticks → 65 ticks) | [04](docs/04-how-the-computation-works.en.md), [07](docs/07-convergence-feedback-and-line-resistance.en.md) |
 | Does it work in integers? | With 24-bit words, 18-bit coefficients and 16 ticks, the SNR is 91 to 102 dB (linear parts only) | `experiments.fixed_point` |
-| Is an FPGA fast enough? | An audio circuit needs 48 kHz × 32 ticks = 1.54 M ticks/s. That is within the estimate for a Tang Nano 20K (25 to 75 M ticks/s, not yet measured on hardware) | [08](docs/08-IFから後ろだけをFPGAで回す案の検討.md), [09](docs/09-普通のSDRと比べたWDFの長所と短所.md) |
+| Is an FPGA fast enough? | An audio circuit needs 48 kHz × 32 ticks = 1.54 M ticks/s. That is within the estimate for a Tang Nano 20K (25 to 75 M ticks/s, not yet measured on hardware) | [08](docs/08-only-the-stages-after-the-if-on-an-fpga.en.md), [09](docs/09-strengths-and-weaknesses-vs-sdr.en.md) |
 
 ## What it suits, and what it does not
 
@@ -165,25 +165,25 @@ npm install                            # install the drawing tools (tommie-fence
 | `experiments/` | Scripts that print the tables in the notes |
 | `spice/` | The netlists given to LTspice |
 | `data/ltspice/` | The waveforms LTspice produced (CSV) |
-| `docs/` | Design notes. `docs/out/` holds the figures as SVG |
+| `docs/` | Design notes in Japanese, with English translations (`*.en.md`). `docs/out/` holds the figures as SVG |
 | `scripts/figures.py` | Draws the schematics and graphs in `docs/` as SVG |
 
 ## Design notes
 
-The notes are in Japanese. Each one starts with its conclusion.
+Each note starts with its conclusion. The notes were written in Japanese; the links below go to the English translations, and each translation links to its Japanese original.
 
-| Note | Contents |
-| --- | --- |
-| [01 Test circuits](docs/01-検証に使った回路.md) | Schematics and inputs of the circuits used for checking |
-| [02 WDF and SPICE simulation results](docs/02-WDFとSPICEのシミュレーション結果.md) | Waveforms of 11 circuits overlaid on LTspice |
-| [03 Relation to SIM and other prior work](docs/03-SIMなど先行研究との関係.md) | How the method differs from SIM, WDF and TLM |
-| [04 How the computation works](docs/04-計算方法.md) | Equations, a worked example, strengths and weaknesses |
-| [05 Can the LTspice algorithm run in real time on an FPGA?](docs/05-LTspiceの計算方法をFPGAで実時間に回せるか.md) | Comparison with putting SPICE itself on an FPGA |
-| [06 Concerns and possible improvements](docs/06-波の方式の懸念と改善案.md) | Weak points and what to check next |
-| [07 Convergence theory, positive feedback, line resistance](docs/07-収束の理論と正帰還の回路と線の抵抗.md) | Proof outline, three positive-feedback circuits, choosing the line resistance |
-| [08 Running only the stages after the IF on an FPGA](docs/08-IFから後ろだけをFPGAで回す案の検討.md) | The tick rate needed for the back half of an AM radio |
-| [09 Strengths and weaknesses against an ordinary SDR](docs/09-普通のSDRと比べたWDFの長所と短所.md) | What this method should be used for |
-| [10 Building an FPGA whose circuit can be rewritten](docs/10-回路を書き換えられるFPGAの作り方の検討.md) | Ways to change the circuit without synthesizing again |
+| Note | Contents | Original |
+| --- | --- | --- |
+| [01 Test circuits](docs/01-test-circuits.en.md) | Schematics and inputs of the circuits used for checking | [Japanese](docs/01-検証に使った回路.md) |
+| [02 WDF and SPICE simulation results](docs/02-wdf-vs-spice-results.en.md) | Waveforms of 11 circuits overlaid on LTspice | [Japanese](docs/02-WDFとSPICEのシミュレーション結果.md) |
+| [03 Relation to SIM and other prior work](docs/03-relation-to-sim-and-prior-work.en.md) | How the method differs from SIM, WDF and TLM | [Japanese](docs/03-SIMなど先行研究との関係.md) |
+| [04 How the computation works](docs/04-how-the-computation-works.en.md) | Equations, a worked example, strengths and weaknesses | [Japanese](docs/04-計算方法.md) |
+| [05 Can the LTspice algorithm run in real time on an FPGA?](docs/05-ltspice-algorithm-on-an-fpga.en.md) | Comparison with putting SPICE itself on an FPGA | [Japanese](docs/05-LTspiceの計算方法をFPGAで実時間に回せるか.md) |
+| [06 Concerns and possible improvements](docs/06-concerns-and-improvements.en.md) | Weak points and what to check next | [Japanese](docs/06-波の方式の懸念と改善案.md) |
+| [07 Convergence theory, positive feedback, line resistance](docs/07-convergence-feedback-and-line-resistance.en.md) | Proof outline, three positive-feedback circuits, choosing the line resistance | [Japanese](docs/07-収束の理論と正帰還の回路と線の抵抗.md) |
+| [08 Running only the stages after the IF on an FPGA](docs/08-only-the-stages-after-the-if-on-an-fpga.en.md) | The tick rate needed for the back half of an AM radio | [Japanese](docs/08-IFから後ろだけをFPGAで回す案の検討.md) |
+| [09 Strengths and weaknesses against an ordinary SDR](docs/09-strengths-and-weaknesses-vs-sdr.en.md) | What this method should be used for | [Japanese](docs/09-普通のSDRと比べたWDFの長所と短所.md) |
+| [10 Building an FPGA whose circuit can be rewritten](docs/10-fpga-with-rewritable-circuits.en.md) | Ways to change the circuit without synthesizing again | [Japanese](docs/10-回路を書き換えられるFPGAの作り方の検討.md) |
 
 ## Not done yet
 

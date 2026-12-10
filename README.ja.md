@@ -165,12 +165,12 @@ npm install                            # 図を描く道具 (tommie-fence) を�
 | `experiments/` | メモの表を出力するスクリプト |
 | `spice/` | LTspice に与えたネットリスト |
 | `data/ltspice/` | LTspice が出した波形 (CSV) |
-| `docs/` | 検討メモ。`docs/out/` は図の SVG |
+| `docs/` | 検討メモ (英語版は `*.en.md`)。`docs/out/` は図の SVG |
 | `scripts/figures.py` | `docs/` の回路図とグラフを SVG に描く |
 
 ## 検討メモ
 
-メモは日本語です。どれも結論から書いてあります。
+メモは日本語です。どれも結論から書いてあります。英語版 (`*.en.md`) も置いてあり、英語の README から指しています。
 
 | メモ | 内容 |
 | --- | --- |

@@ -1,7 +1,8 @@
 """Numbers behind the graphs of docs/07: CSV files for the points, text for the lines.
 
 Run from the project root:  .venv/bin/python -m experiments.memo_figures
-Writes docs/07-wdf-*.csv (the circles of the graphs) and prints the point lists
+Writes docs/07-wdf-*.csv (the circles of the graphs; 07-wdf-astable also as *.en.csv)
+and prints the point lists
 that are pasted into the ```graph fences (LTspice curves, error per tick).
 """
 
@@ -30,10 +31,27 @@ RATE = DEFAULT_SAMPLE_RATE_HZ
 ERROR_FLOOR = 1e-12  # the log axis cannot show an error of exactly 0
 
 
-def write_csv(name: str, header: str, time_ms: np.ndarray, *columns: np.ndarray) -> None:
+def write_csv(
+    name: str,
+    header: str,
+    time_ms: np.ndarray,
+    *columns: np.ndarray,
+    english_header: str | None = None,
+) -> None:
+    """Write the CSV. With ``english_header``, also write ``*.en.csv`` for the English note.
+
+    The column names become the legend of the graph, so a column named in Japanese needs an
+    English copy; the rows are the same.
+    """
     table = np.stack([time_ms, *columns], axis=1)
-    np.savetxt(DOCS / name, table, delimiter=",", header=header, comments="", fmt="%.4f")
-    print(f"wrote docs/{name} ({len(table)} rows)")
+    copies = {name: header}
+    if english_header is not None:
+        copies[name.removesuffix(".csv") + ".en.csv"] = english_header
+    for file_name, file_header in copies.items():
+        np.savetxt(
+            DOCS / file_name, table, delimiter=",", header=file_header, comments="", fmt="%.4f"
+        )
+        print(f"wrote docs/{file_name} ({len(table)} rows)")
 
 
 def print_points(title: str, x: np.ndarray, y: np.ndarray, fmt: str = "{:.4f} {:.4f}") -> None:
@@ -65,6 +83,7 @@ def waveform_graphs() -> None:
         time_ms[shown],
         matched[shown],
         fixed[shown],
+        english_header="Time (ms),Matched lines 128 tick (V),500 Ω 64 tick (V)",
     )
     ltspice_points("astable", 20.0, 40.0, 0.1)
 

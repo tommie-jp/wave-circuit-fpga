@@ -35,7 +35,7 @@
 - `experiments/` — メモの表を出力するスクリプト
 - `spice/` — LTspice に与えたネットリスト
 - `data/ltspice/` — LTspice が出した波形 (CSV)。テストはこれと比べるので、LTspice が無くても回る
-- `docs/` — 検討メモ (`NN-タイトル.md`)
+- `docs/` — 検討メモ (`NN-タイトル.md`)。英語版は `NN-英語の題.en.md`
   - `docs/out/` — メモの回路図とグラフを描いた SVG。GitHub で図を見せるためにコミットする
   - `docs/images/` — リポジトリのサムネ (GitHub の Social preview と README の頭の絵)。
     `gen_social_preview.py` が英語と日本語の SVG と PNG を書く (headless Chrome で焼く)。
@@ -82,3 +82,6 @@ npm install                                       # 図を描く道具を入れ�
 6. **README は英語 (`README.md`) と日本語 (`README.ja.md`) の 2 本**: 片方を直したら、もう片方も直す。
    README の図の元は `docs/00-readme-figures.en.md` (英語) と `docs/00-READMEの図.md` (日本語) に置き、README には描いた SVG だけを載せる
 7. **参照モデルを変えたらテストを回す**: 数字が変わったら、`docs/` のメモとどちらが正しいかを確かめてから直す
+8. **メモの英語版 (`docs/NN-英語の題.en.md`) は日本語版の訳**: 日本語版が原本。日本語版を直したら英語版も同じに直す。
+   フェンスの中は日本語版と数を 1 つも変えない (題・軸・凡例・注記の字だけを訳す)。
+   名札・画像の行・図はスクリプトが英語で書く。英語の README は英語版を指す
