@@ -12,6 +12,24 @@
 - Q1 のコレクタに出る 455 kHz の IF を ADC で取り込み、その先 (Q2 の IF 増幅・IF の同調・検波) を Tang Nano 20K の上の WDF で回す。
 - 音声が実時間で出れば、ラジオの後半を FPGA で置き換えたことになる。
 
+```mermaid
+---
+title: 図8-1 本物の部品で組む前半と、FPGA の WDF で回す後半
+---
+flowchart LR
+    subgraph REAL["本物の部品"]
+        direction TB
+        ANT["アンテナの同調"] --> Q1["Q1 の混合<br>+ 局部発振"]
+    end
+    REAL -->|"455 kHz の IF<br>(Q1 のコレクタ)"| ADC["ADC<br>(AD9226)"]
+    ADC --> FP
+    subgraph FP["Tang Nano 20K の WDF"]
+        direction TB
+        Q2["Q2 の IF 増幅"] --> TUNE["IF の同調<br>(L3・C7)"] --> DET["検波 (D1)"]
+    end
+    FP --> OUT["音声"]
+```
+
 ## 結論
 
 - **IF から後ろだけでも、Tang Nano 20K では実時間に届かない。** 要る速さは毎秒 320 M tick (10 MHz × 32 tick、音声の差 2%) まで下がるが、Tang Nano 20K で出せそうなのは毎秒 25〜75 M tick ほど (見積もり)。4〜13 倍足りない。
@@ -60,6 +78,29 @@ Vif の 50 Ω が、Q1 の同調回路 (22 kΩ) より強く入力を押さえ�
 | 20 MHz | 23.0 mV | 1.1 mV (0.08%) |
 | 40 MHz | 10.1 mV | 1.1 mV |
 
+```graph
+title: 図8-2 刻みの粗さによる音声の差 — C7 を補正すると 1 桁小さくなる
+x: サンプル周波数 Hz log 2M..50M
+y: 160 MHz の答えとの差 mV log 0.5..5000
+lines:
+  補正なし mV:
+    - 2.5M 1621.5
+    - 5M 1375.9
+    - 10M 203.2
+    - 20M 23.0
+    - 40M 10.1
+  C7 を補正 mV:
+    - 2.5M 127.5
+    - 5M 66.7
+    - 10M 30.3
+    - 20M 1.1
+    - 40M 1.1
+notes:
+  - mark 10M
+```
+
+![グラフ](out/graph/08-IFから後ろだけをFPGAで回す案の検討-1.svg)
+
 ### 補正 (prewarp) のしかた
 
 台形則は、高い周波数ほど低く見せる。サンプル周期を `T` とすると、回路の値どおりの共振 `ω0` は、
@@ -103,6 +144,27 @@ C7 を補正した IF の段を WDF で回し、同じサンプル周波数の�
 | 20 MHz | 毎秒 640 M tick | 0.08% |
 | (参考) ラジオ全体 20 MHz × 64 tick | 毎秒 1.28 G tick | 5.4% (LTspice との差) |
 | (参考) オーディオ帯 48 kHz × 32 tick | 毎秒 1.54 M tick | — |
+
+```graph
+title: 図8-3 要る速さ — 455 kHz の IF は届かず、50 kHz の IF は届く
+x: サンプル周波数 Hz log 500k..50M
+y: 要る速さ tick/s log 10M..2G
+lines:
+  32 tick のとき tick/s: 32*x
+  IF 455 kHz tick/s:
+    - 10M 320M: 10 MHz × 32
+  IF 50 kHz、32 tick tick/s:
+    - 1M 32M: 1 MHz × 32
+  IF 50 kHz、24 tick tick/s:
+    - 2M 48M: 2 MHz × 24
+notes:
+  - level 25M
+  - level 75M
+```
+
+![グラフ](out/graph/08-IFから後ろだけをFPGAで回す案の検討-2.svg)
+
+2 本の水準線は、Tang Nano 20K で出せそうな速さの見積もり (毎秒 25〜75 M tick)。
 
 ## Tang Nano 20K で足りるか
 

@@ -13,6 +13,18 @@
   関連研究としては「SIM と多次元 WDF の反復の系譜にあり、接合を TLM のように節点ごとに分けた、行列を使わない変種」と書ける。
 - **FPGA に載せた SIM は見つからなかった。** 全部品と全ネットを tick ごとに並列に計算する形は、調べた範囲では先行例が無い。
 
+```mermaid
+---
+title: 図3-1 先行研究との関係 — 4 つの方式からそれぞれ一部を受け継いでいる
+---
+flowchart TB
+    WDF["教科書の WDF<br>(アダプタの木)"] -->|波と台形則| OURS
+    MD["多次元 WDF の反復<br>(Schwerdtfeger・Kummert)"] -->|サンプルの中の反復| OURS
+    SIM["SIM<br>(Bernardini・Sarti ら)"] -->|局所の散乱と反復| OURS
+    TLM["TLM による回路の計算<br>(Hui・Christopoulos)"] -->|節点ごとの散乱| OURS
+    OURS["このプロジェクト<br>行列を使わない変種"]
+```
+
 ## 調べた方式
 
 比べる相手にしたこのプロジェクトの方式は次のとおり ([wavesim/float_sim.py](../wavesim/float_sim.py))。
@@ -47,6 +59,29 @@ Bernardini・Sarti ら (ミラノ工科大) の方式。原論文 [4] は太陽�
   HSIM [6] は接合を木に分け、[7] はマルチコア CPU で並列化した。
 
 ## このプロジェクトとの比較
+
+```mermaid
+---
+title: 図3-2 SIM は全部を 1 つの接合 (行列 S) につなぎ、このプロジェクトはネットごとに分ける
+---
+flowchart TB
+    subgraph SIMG["SIM"]
+        direction TB
+        P1["部品 1"] <--> S["N ポートの接合<br>散乱行列 S"]
+        P2["部品 2"] <--> S
+        P3["部品 3"] <--> S
+        P4["部品 4"] <--> S
+    end
+    subgraph OURSG["このプロジェクト"]
+        direction TB
+        Q1["部品 1"] <--> NA(("ネット A"))
+        Q2["部品 2"] <--> NA
+        Q2 <--> NB(("ネット B"))
+        Q3["部品 3"] <--> NB
+        Q4["部品 4"] <--> NB
+    end
+    SIMG ~~~ OURSG
+```
 
 | 項目 | SIM | このプロジェクト |
 | --- | --- | --- |
