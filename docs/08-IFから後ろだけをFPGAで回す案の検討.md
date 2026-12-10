@@ -80,6 +80,7 @@ Vif の 50 Ω が、Q1 の同調回路 (22 kΩ) より強く入力を押さえ�
 | 40 MHz | 10.1 mV | 1.1 mV |
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図8-2 刻みの粗さによる音声の差 — C7 を補正すると 1 桁小さくなる
 x: サンプル周波数 Hz log 2M..50M
 y: 160 MHz の答えとの差 mV log 0.5..5000
@@ -147,6 +148,7 @@ C7 を補正した IF の段を WDF で回し、同じサンプル周波数の�
 | (参考) オーディオ帯 48 kHz × 32 tick | 毎秒 1.54 M tick | — |
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図8-3 要る速さ — 455 kHz の IF は届かず、50 kHz の IF は届く
 x: サンプル周波数 Hz log 500k..50M
 y: 要る速さ tick/s log 10M..2G

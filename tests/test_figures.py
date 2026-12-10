@@ -133,3 +133,42 @@ def test_handles_a_file_without_fences():
 def test_main_refuses_an_unknown_argument(capsys):
     assert main(["--force"]) == 2
     assert "--check" in capsys.readouterr().err
+
+
+def test_puts_a_label_line_right_after_each_figure_fence_opens():
+    result = with_figures(ONE_OF_EACH, "04-計算方法")
+
+    assert "```circuit\n# 回路図 (tommie-fence の circuit フェンス)\ntitle: 図01" in result
+    assert "```graph\n# グラフ (tommie-fence の graph フェンス)\nx: 時間" in result
+    assert "```bash\necho not a figure" in result
+
+
+def test_labels_an_english_file_in_english():
+    result = with_figures(ONE_OF_EACH, "00-readme-figures.en")
+
+    assert "```circuit\n# Schematic (tommie-fence circuit fence)\ntitle: 図01" in result
+    assert "```graph\n# Graph (tommie-fence graph fence)\nx: 時間" in result
+    assert "![Schematic](out/circuit/00-readme-figures.en.svg)" in result
+    assert "![Graph](out/graph/00-readme-figures.en.svg)" in result
+
+
+def test_replaces_a_label_line_written_in_the_other_language():
+    english = with_figures(ONE_OF_EACH, "00-readme-figures.en")
+
+    assert with_figures(english, "04-計算方法") == with_figures(ONE_OF_EACH, "04-計算方法")
+
+
+def test_keeps_a_comment_the_writer_put_at_the_top_of_a_fence():
+    text = "```circuit\n# 入力は 1 kHz\ntitle: 図01\n```\n"
+
+    result = with_figures(text, "05-例")
+
+    assert result.startswith(
+        "```circuit\n# 回路図 (tommie-fence の circuit フェンス)\n# 入力は 1 kHz\ntitle: 図01\n```"
+    )
+
+
+def test_keeps_the_indent_of_the_fence_on_the_label_line():
+    result = with_figures("- 項目\n\n  ```circuit\n  a\n  ```\n", "05-例")
+
+    assert "  ```circuit\n  # 回路図 (tommie-fence の circuit フェンス)\n  a\n" in result

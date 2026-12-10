@@ -2,7 +2,10 @@
 
 GitHub does not draw ```circuit or ```graph fences. This script renders every such
 fence in docs/*.md to an SVG under docs/out/<kind>/ and writes one image line right
-after the fence. The image lines are written here; do not edit them by hand.
+after the fence. It also writes a label comment as the first line inside the fence
+(``# 回路図 (tommie-fence の circuit フェンス)``), because GitHub does not show the language
+of a fence either. Files named ``*.en.md`` get English labels. The image lines and the
+labels are written here; do not edit them by hand.
 
 Run from the project root (after ``npm install``):
 
@@ -23,7 +26,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = ROOT / "docs"
 OUT_DIR_NAME = "out"
-ALT_TEXT = {"circuit": "回路図", "graph": "グラフ"}
+# What the figure is: the alt text of the image line and the first word of the label line.
+FIGURE_NAMES = {
+    "ja": {"circuit": "回路図", "graph": "グラフ"},
+    "en": {"circuit": "Schematic", "graph": "Graph"},
+}
+KINDS = tuple(FIGURE_NAMES["ja"])
+ENGLISH_SUFFIX = ".en"
 # The circuit SVG needs its TeX fonts embedded, or GitHub shows broken glyphs for ohm and micro.
 RENDER_OPTIONS = {"circuit": ("--embed-fonts",), "graph": ()}
 GENERATED_SUFFIXES = (".svg", ".tex")
@@ -31,9 +40,9 @@ GENERATED_SUFFIXES = (".svg", ".tex")
 # CommonMark: up to 3 spaces, then 3 or more backticks or tildes. The first word is the kind.
 _OPEN = re.compile(r"^( {0,3})(`{3,}|~{3,})\s*([^\s`]*)")
 _CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*$")
-_FIGURE_LINE = re.compile(
-    rf"^ *!\[[^\]]*\]\({OUT_DIR_NAME}/(?:{'|'.join(ALT_TEXT)})/[^)\s]+\.svg\)$"
-)
+_FIGURE_LINE = re.compile(rf"^ *!\[[^\]]*\]\({OUT_DIR_NAME}/(?:{'|'.join(KINDS)})/[^)\s]+\.svg\)$")
+# The label line in either language, so a label in the wrong language is replaced too.
+_LABEL_LINE = re.compile(r"^ *# .+ \((?:tommie-fence の \S+ フェンス|tommie-fence \S+ fence)\)$")
 
 
 @dataclass(frozen=True)
@@ -78,7 +87,7 @@ def find_fences(lines: list[str]) -> list[Fence]:
                 opened = _Opened(kind, index, indent, marker)
             continue
         if _closes(line, opened):
-            if opened.kind in ALT_TEXT:
+            if opened.kind in KINDS:
                 fences.append(Fence(opened.kind, opened.line, index, opened.indent))
             opened = None
     return fences
@@ -90,8 +99,8 @@ def figure_paths(base: str, fences: list[Fence]) -> list[str]:
     The name follows the CLI: the file name alone when the file has one fence of that
     kind, otherwise ``-1``, ``-2`` ... in order.
     """
-    totals = {kind: sum(fence.kind == kind for fence in fences) for kind in ALT_TEXT}
-    seen = dict.fromkeys(ALT_TEXT, 0)
+    totals = {kind: sum(fence.kind == kind for fence in fences) for kind in KINDS}
+    seen = dict.fromkeys(KINDS, 0)
     paths = []
     for fence in fences:
         seen[fence.kind] += 1
@@ -117,17 +126,43 @@ def _without_figure_lines(lines: list[str]) -> list[str]:
     return [line for index, line in enumerate(lines) if index not in drop]
 
 
+def _without_label_lines(lines: list[str]) -> list[str]:
+    """Drop the label lines written earlier: only the first line inside a figure fence."""
+    drop = {
+        fence.open + 1
+        for fence in find_fences(lines)
+        if fence.open + 1 < fence.close and _LABEL_LINE.match(lines[fence.open + 1])
+    }
+    return [line for index, line in enumerate(lines) if index not in drop]
+
+
+def _language(base: str) -> str:
+    return "en" if base.endswith(ENGLISH_SUFFIX) else "ja"
+
+
+def label_line(fence: Fence, language: str) -> str:
+    name = FIGURE_NAMES[language][fence.kind]
+    if language == "en":
+        return f"{fence.indent}# {name} (tommie-fence {fence.kind} fence)"
+    return f"{fence.indent}# {name} (tommie-fence の {fence.kind} フェンス)"
+
+
 def with_figures(text: str, base: str) -> str:
-    """The text with one image line right after every figure fence."""
-    lines = _without_figure_lines(text.split("\n"))
+    """The text with a label line inside and one image line right after every figure fence."""
+    lines = _without_label_lines(_without_figure_lines(text.split("\n")))
     fences = find_fences(lines)
+    language = _language(base)
+    names = FIGURE_NAMES[language]
+    label_after = {fence.open: label_line(fence, language) for fence in fences}
     image_after = {
-        fence.close: f"{fence.indent}![{ALT_TEXT[fence.kind]}]({path})"
+        fence.close: f"{fence.indent}![{names[fence.kind]}]({path})"
         for fence, path in zip(fences, figure_paths(base, fences), strict=True)
     }
     result: list[str] = []
     for index, line in enumerate(lines):
         result.append(line)
+        if index in label_after:
+            result.append(label_after[index])
         if index in image_after:
             result.extend(["", image_after[index]])
     return "\n".join(result)
@@ -183,7 +218,7 @@ def main(arguments: list[str]) -> int:
     stale = [path for path in documents if documents[path] != updated[path]]
 
     if "--check" in arguments:
-        problems = [f"{path.name}: image lines are out of date" for path in stale]
+        problems = [f"{path.name}: image or label lines are out of date" for path in stale]
         problems += _missing_figures(updated)
         for problem in problems:
             print(problem, file=sys.stderr)
@@ -192,7 +227,7 @@ def main(arguments: list[str]) -> int:
         return 1 if problems else 0
 
     try:
-        for kind in ALT_TEXT:
+        for kind in KINDS:
             sources = [
                 path
                 for path, text in updated.items()

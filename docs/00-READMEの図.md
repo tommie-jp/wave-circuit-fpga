@@ -7,6 +7,7 @@
 ## 例の回路
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図1 例の回路 (抵抗 2 本の分圧)
 parts:
   Vs: vsource 1,3 1,5 1
@@ -29,6 +30,7 @@ style:
 ![回路図](out/circuit/00-READMEの図-1.svg)
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図2 10 tick で分圧の正しい値に落ち着く
 x: tick 回 0..10
 y: 電圧 V 0..1.2
@@ -68,6 +70,7 @@ notes:
 ## ダイオード検波回路
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図3 ダイオード検波回路
 parts:
   Vs: sine 1,3 1,5
@@ -90,6 +93,7 @@ style:
 ![回路図](out/circuit/00-READMEの図-2.svg)
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図4 検波回路の出力 (out) は LTspice と最大 9.5 mV の差で重なる
 x: 時間 ms 0..3
 y: 電圧 V -2..2

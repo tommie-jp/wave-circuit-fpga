@@ -118,6 +118,7 @@ LTspice との差は 48 kHz の 1 サンプルの刻みの粗さから来てい�
 ## ブリッジ回路
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図01 検証に使ったブリッジ回路
 parts:
   Vs: sine 1,4 1,6
@@ -149,6 +150,7 @@ style:
 入力は 1 V のステップ。見る量は n2 の電圧 (C1 の両端)。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図02 ブリッジ回路の過渡応答 (n2 の電圧)
 x: 時間 ms 0..1
 y: 電圧 V 0..1.2
@@ -378,6 +380,7 @@ notes:
 ## 振動するブリッジ回路
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図03 振動するように定数を変えたブリッジ回路
 parts:
   Vs: sine 1,4 1,6
@@ -409,6 +412,7 @@ style:
 入力は同じ 1 V のステップ。見る量は n3 の電圧 (C2 の両端)。L1 と C2 が約 1.6 kHz で振動する。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図04 振動するブリッジ回路の過渡応答 (n3 の電圧)
 x: 時間 ms 0..2.5
 y: 電圧 V 0..2
@@ -689,6 +693,7 @@ notes:
 ## ダイオード検波回路
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図05 ダイオード検波回路
 parts:
   Vs: sine 1,3 1,5
@@ -713,6 +718,7 @@ style:
 入力は 1 kHz・振幅 2 V の正弦波。見る量は out の電圧 (C1 の両端)。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図06 ダイオード検波回路の過渡応答 (out の電圧)
 x: 時間 ms 0..3
 y: 電圧 V -2..2
@@ -1039,6 +1045,7 @@ notes:
 LTspice のネットリストは [rc-ladder-3.cir](../spice/rc-ladder-3.cir) と [resistor-chain-4.cir](../spice/resistor-chain-4.cir)。
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図A RC はしご (3 段)
 parts:
   Vs: sine 1,3 1,5
@@ -1067,6 +1074,7 @@ style:
 入力は 1 V のステップ。見る量は out の電圧 (最後のコンデンサ C2 の両端)。WDF は 1 サンプルに 32 tick。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図07 RC はしご (3 段) の過渡応答 (out の電圧)
 x: 時間 ms 0..2
 y: 電圧 V 0..1.2
@@ -1296,6 +1304,7 @@ notes:
 ## 抵抗の鎖 (4 本)
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図B 抵抗の鎖 (4 本)
 parts:
   Vs: sine 1,3 1,5
@@ -1326,6 +1335,7 @@ C も L も無いので、正しい出力は入力をそのまま 1000/5050 倍 
 この回路は波が落ち着くのが遅いので、WDF は 1 サンプルあたり 8 tick と 32 tick の 2 通りで計算した。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図08 抵抗の鎖 (4 本) の過渡応答 (out の電圧)
 x: 時間 ms 0..0.25
 y: 電圧 V 0..1.2
@@ -1398,6 +1408,7 @@ LTspice のネットリストは [lc-lowpass-5.cir](../spice/lc-lowpass-5.cir)�
 遮断周波数 5 kHz のバターワース特性で、両端を 50 Ω で終端する。コイル L2 と L4 は両方のピンがネットにつながり、どちらも対地に無い。
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図09 LC ローパスフィルタ (5 次、5 kHz)
 parts:
   Vs: sine 1,3 1,5
@@ -1428,6 +1439,7 @@ style:
 入力は 1 V のステップ。見る量は out の電圧 (RL の両端)。落ち着く先は 0.5 V (Rs と RL の分圧)。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図10 LC ローパスフィルタ (5 次) の過渡応答 (out の電圧)
 x: 時間 ms 0..1
 y: 電圧 V 0..1.2
@@ -1663,6 +1675,7 @@ notes:
 ノッチの周波数は 1/(2πRC) = 1.59 kHz (R = 10 kΩ、C = 10 nF)。2 つの経路が out で合わさる。
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図11 ツイン T ノッチフィルタ (1.59 kHz)
 parts:
   Vs: sine 1,4 1,6
@@ -1701,6 +1714,7 @@ style:
 WDF は 1 サンプルあたり 8 tick と 32 tick の 2 通りで計算した。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図12 ツイン T ノッチフィルタの過渡応答 (out の電圧)
 x: 時間 ms 0..2
 y: 電圧 V 0..1.2
@@ -1938,6 +1952,7 @@ notes:
 1 つのネットに、非線形の部品が 2 つつながる。
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図13 ダイオードクリッパ
 parts:
   Vs: sine 1,3 1,5
@@ -1964,6 +1979,7 @@ style:
 C1 は R1 と組んで時定数 47 µs になる。これを 1 サンプル (20.8 µs) より短くすると、刻みの粗さで差が大きくなる (10 nF で 17.6 mV)。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図14 ダイオードクリッパの過渡応答 (out の電圧)
 x: 時間 ms 0..3
 y: 電圧 V -2..2
@@ -2291,6 +2307,7 @@ notes:
 D2 は両方のピンがネットにつながり、どちらも対地に無い。C1 も入力と a の間に直列に入る。
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図15 倍電圧整流回路
 parts:
   Vs: sine 1,3 1,5
@@ -2320,6 +2337,7 @@ style:
 この回路は 32 tick では足りなかったので、WDF は 32 tick と 64 tick の 2 通りで計算した。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図16 倍電圧整流回路の過渡応答 (out の電圧)
 x: 時間 ms 0..5
 y: 電圧 V -2..3
@@ -2823,6 +2841,7 @@ notes:
 電圧の差は図16 では見分けられないので、WDF から LTspice を引いた差を図17 に描いた。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図17 倍電圧整流回路の差 (WDF − LTspice)
 x: 時間 ms 0..5
 y: 差 mV -40..20
@@ -2870,6 +2889,7 @@ LTspice のネットリストは [ce-amplifier.cir](../spice/ce-amplifier.cir)�
   数を 1 つだけ返す関数は、これまでどおり全部の電圧源に同じ値を与える。
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図18 エミッタ接地増幅回路
 parts:
   Vs: sine 1,5 1,7
@@ -2908,6 +2928,7 @@ style:
 WDF は 1 サンプルに 64 tick。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図19 エミッタ接地増幅回路の過渡応答 (c の電圧)
 x: 時間 ms 0..6
 y:
@@ -3541,6 +3562,7 @@ Q2 で IF を増幅してから、ダイオードで検波する。LTspice の�
 - 信号源は 3 つ (アンテナ・局部発振・電源 Vcc)。電源は 50 µs かけて 0 V から 9 V に上がる。
 
 ```circuit
+# 回路図 (tommie-fence の circuit フェンス)
 title: 図20 中波 AM ラジオ (2SC1815 2 個のスーパーヘテロダイン)
 parts:
   Vant: sine 1,6 1,8
@@ -3617,6 +3639,7 @@ style:
 上の段はアンテナに届く局の波 (搬送波の山と谷を結んだ線)、下の段は検波したあとの音声 out。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図21 中波 AM ラジオ — 局の波と検波出力 (out の電圧)
 x: 時間 ms 0..0.8
 y:
@@ -5255,6 +5278,7 @@ notes:
 IF の波を 20 µs だけ拡大したのが図22。
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図22 中波 AM ラジオの IF (Q2 のコレクタ c2 の電圧、20 µs を拡大)
 x: 時間 ms 0.5..0.52
 y:

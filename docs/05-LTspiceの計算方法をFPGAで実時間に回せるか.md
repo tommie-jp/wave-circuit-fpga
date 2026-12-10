@@ -76,6 +76,7 @@ flowchart TB
 | 80 MHz (12.5 ns) | 3.5 mV | 0.26% |
 
 ```graph
+# グラフ (tommie-fence の graph フェンス)
 title: 図5-2 刻みと LTspice との差 — 刻みを半分にすると差はほぼ 1/4、1% には 40 MHz 以上が要る
 x: サンプル周波数 Hz log 10M..100M
 y: LTspice との差 mV log 1..200

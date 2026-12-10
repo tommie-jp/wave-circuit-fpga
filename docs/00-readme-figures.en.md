@@ -7,6 +7,7 @@ The Japanese version is [00-READMEの図.md](00-READMEの図.md). Change both to
 ## The example circuit
 
 ```circuit
+# Schematic (tommie-fence circuit fence)
 title: Fig. 1 The example circuit (a two-resistor divider)
 parts:
   Vs: vsource 1,3 1,5 1
@@ -26,9 +27,10 @@ style:
   pitch: 1.2
 ```
 
-![回路図](out/circuit/00-readme-figures.en-1.svg)
+![Schematic](out/circuit/00-readme-figures.en-1.svg)
 
 ```graph
+# Graph (tommie-fence graph fence)
 title: Fig. 2 Node voltages settle within 10 ticks
 x: Ticks 0..10
 y: Voltage V 0..1.2
@@ -63,11 +65,12 @@ notes:
   - text below: Dashed lines are the exact divider values
 ```
 
-![グラフ](out/graph/00-readme-figures.en-1.svg)
+![Graph](out/graph/00-readme-figures.en-1.svg)
 
 ## Diode detector
 
 ```circuit
+# Schematic (tommie-fence circuit fence)
 title: Fig. 3 Diode detector
 parts:
   Vs: sine 1,3 1,5
@@ -87,9 +90,10 @@ style:
   pitch: 1.2
 ```
 
-![回路図](out/circuit/00-readme-figures.en-2.svg)
+![Schematic](out/circuit/00-readme-figures.en-2.svg)
 
 ```graph
+# Graph (tommie-fence graph fence)
 title: Fig. 4 Detector output matches LTspice within 9.5 mV
 x: Time ms 0..3
 y: Voltage V -2..2
@@ -393,4 +397,4 @@ notes:
   - text below: Circles are the wave model (WDF), one value per sample (48 kHz)
 ```
 
-![グラフ](out/graph/00-readme-figures.en-2.svg)
+![Graph](out/graph/00-readme-figures.en-2.svg)

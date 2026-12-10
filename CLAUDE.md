@@ -40,7 +40,7 @@
   - `docs/images/` — リポジトリのサムネ (GitHub の Social preview と README の頭の絵)。
     `gen_social_preview.py` が英語と日本語の SVG と PNG を書く (headless Chrome で焼く)。
     収束の曲線は README の図2 と同じ値なので、図2 を直したらこちらも直す
-- `scripts/figures.py` — `docs/` のフェンスを SVG に描き、フェンスの直後に画像の行を書く
+- `scripts/figures.py` — `docs/` のフェンスを SVG に描き、フェンスの 1 行目に名札のコメント、フェンスの直後に画像の行を書く
 - `.github/workflows/ci.yml` — テスト・ruff・Markdown の lint (Python 3.11 と 3.12)。図は描き直さない
 - `LICENSE` — MIT
 - `package.json` — 図を描く道具 (tommie-fence の circuit-fence と graph-fence)。`npm install` で入れる
@@ -62,8 +62,8 @@ uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は p
 .venv/bin/python -m experiments.memo_figures       # docs/07 のグラフの数字 (CSV と点列) を出す
 
 npm install                                       # 図を描く道具を入れる (最初の 1 回)
-.venv/bin/python -m scripts.figures               # docs/ の図を描き直し、画像の行を書き直す
-.venv/bin/python -m scripts.figures --check       # 画像の行が古ければ 1 で終わる
+.venv/bin/python -m scripts.figures               # docs/ の図を描き直し、画像の行と名札を書き直す
+.venv/bin/python -m scripts.figures --check       # 画像の行か名札が古ければ 1 で終わる
 ```
 
 ## 運用ルール
@@ -74,7 +74,10 @@ npm install                                       # 図を描く道具を入れ�
 3. **コミットは conventional commits 形式** (`feat:` / `fix:` / `docs:` / `chore:` など)
 4. **Markdown は lint を通す**: `npx markdownlint-cli 'CLAUDE.md' 'README.md' 'README.ja.md' 'docs/*.md'`
 5. **`docs/` の回路図やグラフのフェンスを足す・直したら `scripts.figures` を回す**: GitHub はフェンスを図にしないので、
-   フェンスの直後に同じ図の SVG (`docs/out/`) への画像の行を置いている。画像の行は手で書かない・消さない。
+   フェンスの直後に同じ図の SVG (`docs/out/`) への画像の行を置いている。
+   フェンスの 1 行目 (`title:` の前) には何の図かを示す名札のコメント
+   (`# 回路図 (tommie-fence の circuit フェンス)`、`*.en.md` では `# Schematic (tommie-fence circuit fence)`) を置く。
+   画像の行と名札はスクリプトが書くので、手で書かない・消さない。
    VS Code のプレビューでは、tommie-fence の拡張がこの画像を畳む
 6. **README は英語 (`README.md`) と日本語 (`README.ja.md`) の 2 本**: 片方を直したら、もう片方も直す。
    README の図の元は `docs/00-readme-figures.en.md` (英語) と `docs/00-READMEの図.md` (日本語) に置き、README には描いた SVG だけを載せる
