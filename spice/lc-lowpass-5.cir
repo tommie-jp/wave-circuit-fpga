@@ -1,0 +1,12 @@
+* WDF memo: 5th-order Butterworth low-pass (5 kHz, 50 ohm), input ramps 0 to 1 V in one 48 kHz sample
+Vs  src 0  PULSE(0 1 0 20.8333333u 1n 1 2)
+Rs  src n1 50
+C1  n1 0 393n
+L2  n1 n2 2.58m Rser=0
+C3  n2 0 1.27u
+L4  n2 out 2.58m Rser=0
+C5  out 0 393n
+RL  out 0 50
+.options plotwinsize=0
+.tran 0 3m 0 1u
+.end

@@ -1,0 +1,27 @@
+# Claude Code のローカル設定・秘密情報
+.claude/settings.local.json
+.claude/.credentials.json
+.claude/cache/
+.env
+.env.*
+
+# OS / エディタ
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+.idea/
+*.code-workspace
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+node_modules/
+
+# LTspice の MCP サーバーの作業場
+.ltspice-mcp/

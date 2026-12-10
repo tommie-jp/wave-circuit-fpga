@@ -1,0 +1,12 @@
+* WDF memo: RC ladder with 3 sections, input ramps 0 to 1 V in one 48 kHz sample
+Vs  src 0  PULSE(0 1 0 20.8333333u 1n 1 2)
+Rs  src n1 50
+R0  n1 n2 1k
+C0  n2 0 100n
+R1  n2 n3 1k
+C1  n3 0 100n
+R2  n3 n4 1k
+C2  n4 0 100n
+.options plotwinsize=0
+.tran 0 3m 0 1u
+.end

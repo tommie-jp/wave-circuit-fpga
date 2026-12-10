@@ -1,0 +1,13 @@
+* WDF memo: twin-T notch (1.59 kHz), input ramps 0 to 1 V in one 48 kHz sample
+Vs  src 0  PULSE(0 1 0 20.8333333u 1n 1 2)
+Rs  src n1 50
+R1  n1 a 10k
+R2  a out 10k
+C3  a 0 20n
+C1  n1 b 10n
+C2  b out 10n
+R3  b 0 5k
+RL  out 0 100k
+.options plotwinsize=0
+.tran 0 3m 0 1u
+.end

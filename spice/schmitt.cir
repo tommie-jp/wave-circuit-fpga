@@ -1,0 +1,19 @@
+* WDF memo: emitter-coupled Schmitt trigger (positive feedback through the shared emitter)
+* input = triangle 0 V to 5 V and back over 50 ms; supply ramps 0 to 9 V in one 48 kHz sample
+Vin  src 0  PWL(0 0 25m 5 50m 0)
+Rs   src in 50
+Vcc  vsrc 0 PULSE(0 9 0 20.8333333u 1n 1 2)
+Rcc  vsrc vcc 1
+Rb   in b1 10k
+Rc1  vcc c1 4.7k
+Q1   c1 b1 e 2SC1815
+Re   e 0 1k
+R1   c1 b2 22k
+R2   b2 0 47k
+Q2   out b2 e 2SC1815
+Rc2  vcc out 2.2k
+.model 2SC1815 NPN(Is=2.04E-15 Bf=300 Br=3.377 Vaf=100 Ikf=200m)
+* DC part of the 2SC1815-GR community card; Cje Cjc Tf Tr Rc left out like the WDF model
+.options plotwinsize=0
+.tran 0 50m 0 1u
+.end

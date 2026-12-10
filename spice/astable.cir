@@ -1,0 +1,17 @@
+* WDF memo: astable multivibrator (two cross-coupled 2SC1815), about 140 Hz
+* the capacitors differ (100n, 110n) so that it starts; supply ramps 0 to 9 V in one 48 kHz sample
+Vcc  vsrc 0 PULSE(0 9 0 20.8333333u 1n 1 2)
+Rcc  vsrc vcc 1
+Rc1  vcc c1 2.2k
+Rc2  vcc c2 2.2k
+Rb1  vcc b1 47k
+Rb2  vcc b2 47k
+Ca   c1 b2 100n
+Cb   c2 b1 110n
+Q1   c1 b1 0 2SC1815
+Q2   c2 b2 0 2SC1815
+.model 2SC1815 NPN(Is=2.04E-15 Bf=300 Br=3.377 Vaf=100 Ikf=200m)
+* DC part of the 2SC1815-GR community card; Cje Cjc Tf Tr Rc left out like the WDF model
+.options plotwinsize=0
+.tran 0 100m 0 1u
+.end

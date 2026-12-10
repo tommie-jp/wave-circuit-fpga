@@ -1,0 +1,11 @@
+* WDF memo: chain of 4 resistors and a load, input ramps 0 to 1 V in one 48 kHz sample
+Vs  src 0  PULSE(0 1 0 20.8333333u 1n 1 2)
+Rs  src n1 50
+R0  n1 n2 1k
+R1  n2 n3 1k
+R2  n3 n4 1k
+R3  n4 n5 1k
+RL  n5 0 1k
+.options plotwinsize=0
+.tran 0 1m 0 1u
+.end

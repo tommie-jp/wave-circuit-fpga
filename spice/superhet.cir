@@ -1,0 +1,39 @@
+* WDF memo: medium-wave AM superheterodyne with two transistors, tuned to 594 kHz
+* (NHK Radio 1 Tokyo). LO 1049 kHz, IF 455 kHz. Supply ramps 0 to 9 V over 50 us.
+Bant srcA 0 V=1m*(1+0.5*sin(2*pi*5k*time))*sin(2*pi*594k*time)
+Rsa  srcA ant 50
+Blo  srcL 0 V=0.1*sin(2*pi*1049k*time)
+Rsl  srcL lo 50
+Vcc  vsrc 0 PWL(0 0 50u 9)
+Rcc  vsrc vcc 1
+L1   ant 0 1u Rser=0
+C1   ant 0 71.8n
+C2   ant b1 1n
+C3   lo b1 1n
+R1   vcc b1 47k
+R2   b1 0 10k
+Q1   c1 b1 e1 2SC1815
+R3   e1 0 1k
+C4   e1 0 10n
+L2   vcc c1 100u Rser=0
+C5   vcc c1 1.22n
+R4   vcc c1 22k
+C6   c1 b2 1n
+R5   vcc b2 47k
+R6   b2 0 10k
+Q2   c2 b2 e2 2SC1815
+R7   e2 0 100
+L3   vcc c2 100u Rser=0
+C7   vcc c2 1.22n
+R8   vcc c2 22k
+C8   c2 d 1n
+D1   d out DX
+R9   d 0 100k
+C9   out 0 470p
+R10  out 0 100k
+.model 2SC1815 NPN(Is=2.04E-15 Bf=300 Br=3.377 Vaf=100 Ikf=200m)
+* DC part of the 2SC1815-GR community card; Cje Cjc Tf Tr Rc left out like the WDF model
+.model DX D(Is=1n N=1.8)
+.options plotwinsize=0
+.tran 0 0.8m 0 5n
+.end

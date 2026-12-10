@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+部品ごとの小さなシミュレータを波でつないで電子回路を動かす、FPGA リアルタイム回路エミュレータ。
+いまあるのは、方式を確かめるための Python の参照モデルだけ。
+
+**公開リポジトリ**。機密情報・他の private プロジェクトの名前・個人的な判断の経緯は書かない
+(それらは親の非公開ワークスペースに置く)。
+
+検証の結果と図は `docs/` のメモにある。
+このリポジトリの数字 (テストの許容値など) は、メモの数字と対応する。
+
+## 方式の要点
+
+- 置くものは 2 種類: 部品シミュレータ (2 ピン) とネット (接続点)。どちらも自分につながる線しか見ない
+- 部品とネットは電圧と電流を組にした「波」をやり取りする。回路全体を表す行列は置かない
+- 1 tick で全部品と全ネットが 1 回ずつ計算する。数〜数十 tick で波が落ち着いたら、
+  C と L が状態を進める (これが 1 サンプル)
+- SPICE のように回路全体の方程式を解くコード (`wavesim/reference.py`) は、答え合わせ専用。
+  FPGA に載せる側の設計に持ち込まない
+
+## ディレクトリ構成
+
+- `wavesim/` — 参照モデル
+  - `netlist.py` — 部品とネットリスト、検証に使う回路
+  - `float_sim.py` — 採用した構造の浮動小数点モデル (ダイオードとトランジスタを含む)
+  - `fixed_sim.py` — 同じ構造のビット精度の整数モデル (線形の部品だけ)
+  - `reference.py` — SPICE 流の計算 (台形則 + 節点方程式 + ニュートン法)。答え合わせ専用
+  - `convergence.py` — 必要な tick の数を測る
+  - `bjt.py` — NPN トランジスタ (ガンメル・プーンの直流の部分) と 2SC1815-GR の値。3 本のピンの線に対して解く
+  - `diode.py` `ltspice.py` `signals.py` — ダイオードの式、LTspice の波形の読み込み、入力信号
+  - `tick_matrix.py` — 1 tick を行列にして、収束の理論を数値で確かめる。調べるためだけに使う
+  - `links.py` — 輪の無い回路で、線の抵抗を回路の形から決める
+  - `measure.py` — 波形から発振の周波数と切り替わる入力電圧を読む
+- `tests/` — メモの数字を再現するテスト
+- `experiments/` — メモの表を出力するスクリプト
+- `spice/` — LTspice に与えたネットリスト
+- `data/ltspice/` — LTspice が出した波形 (CSV)。テストはこれと比べるので、LTspice が無くても回る
+- `docs/` — 検討メモ (`NN-タイトル.md`)
+  - `docs/out/` — メモの回路図とグラフを描いた SVG。GitHub で図を見せるためにコミットする
+- `scripts/figures.py` — `docs/` のフェンスを SVG に描き、フェンスの直後に画像の行を書く
+- `package.json` — 図を描く道具 (tommie-fence の circuit-fence と graph-fence)。`npm install` で入れる
+
+## 動かし方
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install numpy pytest
+.venv/bin/python -m pytest                        # 135 件、約 95 秒 (半分以上は中波 AM ラジオ)
+uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
+.venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
+.venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
+.venv/bin/python -m experiments.tick_count        # 必要な tick の数
+.venv/bin/python -m experiments.fixed_point       # 固定小数点の精度
+.venv/bin/python -m experiments.convergence_theory  # 収束の理論を数値で確かめる
+.venv/bin/python -m experiments.link_resistance     # 線の抵抗の決め方と tick の数
+.venv/bin/python -m experiments.feedback_circuits   # 正帰還の回路 (約 10 分)
+.venv/bin/python -m experiments.memo_figures       # docs/07 のグラフの数字 (CSV と点列) を出す
+
+npm install                                       # 図を描く道具を入れる (最初の 1 回)
+.venv/bin/python -m scripts.figures               # docs/ の図を描き直し、画像の行を書き直す
+.venv/bin/python -m scripts.figures --check       # 画像の行が古ければ 1 で終わる
+```
+
+## 運用ルール
+
+1. **公開/非公開の境界を守る**: 他の private プロジェクト名、個人的な判断の経緯は書かない。
+   書くときは文脈を外しても意味が通る形にする
+2. **マージは fast-forward のみ**: 作業ブランチを切ってコミットし、`git merge --ff-only` で main に取り込む
+3. **コミットは conventional commits 形式** (`feat:` / `fix:` / `docs:` / `chore:` など)
+4. **Markdown は lint を通す**: `npx markdownlint-cli 'CLAUDE.md' 'README.md' 'README.ja.md' 'docs/*.md'`
+5. **`docs/` の回路図やグラフのフェンスを足す・直したら `scripts.figures` を回す**: GitHub はフェンスを図にしないので、
+   フェンスの直後に同じ図の SVG (`docs/out/`) への画像の行を置いている。画像の行は手で書かない・消さない。
+   VS Code のプレビューでは、tommie-fence の拡張がこの画像を畳む
+6. **README は英語 (`README.md`) と日本語 (`README.ja.md`) の 2 本**: 片方を直したら、もう片方も直す。
+   README の図の元は `docs/00-readme-figures.en.md` (英語) と `docs/00-READMEの図.md` (日本語) に置き、README には描いた SVG だけを載せる
+7. **参照モデルを変えたらテストを回す**: 数字が変わったら、`docs/` のメモとどちらが正しいかを確かめてから直す

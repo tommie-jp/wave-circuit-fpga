@@ -1,0 +1,17 @@
+* WDF memo: Colpitts oscillator (common collector), about 1.5 kHz
+* supply ramps 0 to 9 V in one 48 kHz sample
+Vcc  vsrc 0 PULSE(0 9 0 20.8333333u 1n 1 2)
+Rcc  vsrc vcc 1
+R1   vcc b 47k
+R2   b 0 47k
+Q1   vcc b e 2SC1815
+Re   e 0 2.2k
+Cc   b t 1u
+L1   t 0 10m Rser=0
+C1   t e 2.2u
+C2   e 0 2.2u
+.model 2SC1815 NPN(Is=2.04E-15 Bf=300 Br=3.377 Vaf=100 Ikf=200m)
+* DC part of the 2SC1815-GR community card; Cje Cjc Tf Tr Rc left out like the WDF model
+.options plotwinsize=0
+.tran 0 200m 0 1u
+.end
