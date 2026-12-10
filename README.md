@@ -1,13 +1,47 @@
-# 69-wave-circuit-fpga
+# wave-circuit-fpga
 
 [English](README.md) | [日本語](README.ja.md)
 
 A circuit emulator that runs an electronic circuit on an FPGA in real time, by turning every part of the schematic into a small unit of computation.
 The parts only exchange "waves" (one number that combines a voltage and a current). There is no equation (matrix) for the whole circuit anywhere.
 
-The goal is a device where you edit the schematic and that circuit runs in real time. The target is audio-band circuits, and the prototype board is a Tang Nano 20K.
+## Goal
 
-> **Status:** a Python reference model that checks the method, and design notes. There is no Verilog and no hardware yet.
+Generate Verilog source automatically from the schematic of an analogue circuit, and emulate that circuit in real time on an FPGA (Tang Nano 20K).
+The aim is a device where you edit the schematic and that circuit runs in real time as drawn. The target is audio-band circuits.
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}, "flowchart": {"wrappingWidth": 320}}}%%
+flowchart TB
+    subgraph PC["Done on a PC"]
+        S["Schematic of an analogue circuit"] -->|read| N["Netlist<br>(part types, values, connections)"]
+        N -->|generate| V["Verilog source<br>(one compute block<br>per part and per net)"]
+        V -->|synthesise| W["Bitstream"]
+    end
+    REF["Python reference model<br>(exists now)"] -.->|same computation| V
+    W -->|program| P
+    subgraph BOARD["FPGA (Tang Nano 20K)"]
+        P["Parts and nets exchange waves and<br>compute one sample at a time"]
+    end
+    IN["Audio in"] --> P --> OUT["Audio out"]
+    classDef todo stroke-dasharray: 5 5
+    class S,N,V,W,P todo
+```
+
+- Dashed boxes are not built yet. Solid boxes exist now.
+- On the PC, the schematic becomes a table of parts and nets (the netlist), and the Verilog source is generated from that table.
+- Inside the FPGA, every part and every net becomes a small compute block, and they all run at the same time. How they compute is explained in the next section, How it works.
+- What exists now is the Python reference model, which does the same computation the FPGA will do. The Verilog is written to match it.
+
+> **Status:** the Python reference model that checks the method mostly works.
+> All 11 circuits tried head to the same answer as LTspice, and 7 of them stay within 1% of the signal swing at 48 kHz and 32 ticks
+> ([What has been checked](#what-has-been-checked)).
+> Generating Verilog from the schematic, and running on hardware, are not done yet.
+
+## Purpose
+
+This is a proof of concept (PoC) of the algorithm. It has little practical use.
+If it has one, it is for education.
 
 ## How it works
 
