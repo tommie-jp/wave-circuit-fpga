@@ -170,20 +170,20 @@ npm install                            # 図を描く道具 (tommie-fence) を�
 
 ## 検討メモ
 
-メモは日本語です。どれも結論から書いてあります。英語版 (`*.en.md`) も置いてあり、英語の README から指しています。
+メモは日本語です。どれも結論から書いてあります。右の列は英語版 (訳) へのリンクです。
 
-| メモ | 内容 |
-| --- | --- |
-| [01 検証に使った回路](docs/01-検証に使った回路.md) | 答え合わせに使った回路の図と入力 |
-| [02 WDF と SPICE のシミュレーション結果](docs/02-WDFとSPICEのシミュレーション結果.md) | 11 の回路の波形を LTspice と重ねた記録 |
-| [03 SIM など先行研究との関係](docs/03-SIMなど先行研究との関係.md) | 既存の方式 (SIM・WDF・TLM) との違い |
-| [04 計算方法](docs/04-計算方法.md) | 式、手計算の例、長所と短所 |
-| [05 LTspice の計算方法を FPGA で実時間に回せるか](docs/05-LTspiceの計算方法をFPGAで実時間に回せるか.md) | SPICE をそのまま FPGA に載せる場合との比較 |
-| [06 波の方式の懸念と改善案](docs/06-波の方式の懸念と改善案.md) | 弱点と、次に確かめること |
-| [07 収束の理論と正帰還の回路と線の抵抗](docs/07-収束の理論と正帰還の回路と線の抵抗.md) | 収束の証明の筋、正帰還の 3 回路、線の抵抗の決め方 |
-| [08 IF から後ろだけを FPGA で回す案の検討](docs/08-IFから後ろだけをFPGAで回す案の検討.md) | 中波 AM ラジオの後半だけを載せる場合の速さ |
-| [09 普通の SDR と比べた WDF の長所と短所](docs/09-普通のSDRと比べたWDFの長所と短所.md) | この方式を何に使うのが筋か |
-| [10 回路を書き換えられる FPGA の作り方の検討](docs/10-回路を書き換えられるFPGAの作り方の検討.md) | 合成し直さずに回路を書き換える作り方の比較 |
+| メモ | 内容 | 英語版 |
+| --- | --- | --- |
+| [01 検証に使った回路](docs/01-検証に使った回路.md) | 答え合わせに使った回路の図と入力 | [English](docs/01-test-circuits.en.md) |
+| [02 WDF と SPICE のシミュレーション結果](docs/02-WDFとSPICEのシミュレーション結果.md) | 11 の回路の波形を LTspice と重ねた記録 | [English](docs/02-wdf-vs-spice-results.en.md) |
+| [03 SIM など先行研究との関係](docs/03-SIMなど先行研究との関係.md) | 既存の方式 (SIM・WDF・TLM) との違い | [English](docs/03-relation-to-sim-and-prior-work.en.md) |
+| [04 計算方法](docs/04-計算方法.md) | 式、手計算の例、長所と短所 | [English](docs/04-how-the-computation-works.en.md) |
+| [05 LTspice の計算方法を FPGA で実時間に回せるか](docs/05-LTspiceの計算方法をFPGAで実時間に回せるか.md) | SPICE をそのまま FPGA に載せる場合との比較 | [English](docs/05-ltspice-algorithm-on-an-fpga.en.md) |
+| [06 波の方式の懸念と改善案](docs/06-波の方式の懸念と改善案.md) | 弱点と、次に確かめること | [English](docs/06-concerns-and-improvements.en.md) |
+| [07 収束の理論と正帰還の回路と線の抵抗](docs/07-収束の理論と正帰還の回路と線の抵抗.md) | 収束の証明の筋、正帰還の 3 回路、線の抵抗の決め方 | [English](docs/07-convergence-feedback-and-line-resistance.en.md) |
+| [08 IF から後ろだけを FPGA で回す案の検討](docs/08-IFから後ろだけをFPGAで回す案の検討.md) | 中波 AM ラジオの後半だけを載せる場合の速さ | [English](docs/08-only-the-stages-after-the-if-on-an-fpga.en.md) |
+| [09 普通の SDR と比べた WDF の長所と短所](docs/09-普通のSDRと比べたWDFの長所と短所.md) | この方式を何に使うのが筋か | [English](docs/09-strengths-and-weaknesses-vs-sdr.en.md) |
+| [10 回路を書き換えられる FPGA の作り方の検討](docs/10-回路を書き換えられるFPGAの作り方の検討.md) | 合成し直さずに回路を書き換える作り方の比較 | [English](docs/10-fpga-with-rewritable-circuits.en.md) |
 
 ## まだ無いもの
 
