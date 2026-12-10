@@ -1,6 +1,10 @@
 # wave-circuit-fpga
 
+[![ci](https://github.com/tommie-jp/wave-circuit-fpga/actions/workflows/ci.yml/badge.svg)](https://github.com/tommie-jp/wave-circuit-fpga/actions/workflows/ci.yml)
+
 [English](README.md) | [日本語](README.ja.md)
+
+![wave-circuit-fpga: 回路の部品 1 つ 1 つを FPGA の上の小さなシミュレータにし、部品とネットが波をやり取りする](docs/images/social-preview.ja.png)
 
 回路図の部品 1 つ 1 つを小さな計算の単位にして、FPGA の上で電子回路を実時間に動かすための回路エミュレータです。
 部品どうしは「波」(電圧と電流を 1 つにまとめた数) をやり取りするだけで、回路全体の方程式 (行列) をどこにも持ちません。
@@ -189,3 +193,9 @@ npm install                            # 図を描く道具 (tommie-fence) を�
 - 輪のある回路で、線の抵抗を回路の形から決める方法
 - トランジスタの容量と走行時間 (高周波では実物と合いません)
 - 回路図 (tommie-fence の YAML) からネットリストへの変換
+
+## ライセンス
+
+MIT ([LICENSE](LICENSE))
+
+LTspice は Analog Devices, Inc. の商標です。Tang Nano は Sipeed の製品です。

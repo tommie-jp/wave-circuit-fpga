@@ -3,6 +3,7 @@ name = "wavesim"
 version = "0.1.0"
 description = "Reference models for a circuit emulator built from independent part simulators"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]

@@ -1,0 +1,38 @@
+# Tests, Python lint and Markdown lint on every push and pull request.
+# The figures in docs/out/ are not redrawn here: drawing them needs the TeX engine
+# of tommie-fence, and the SVGs are committed as they are.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # 3.11 is the lowest version in pyproject.toml.
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install numpy pytest ruff
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python -m pytest
+
+  markdown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npx --yes markdownlint-cli 'CLAUDE.md' 'README.md' 'README.ja.md' 'docs/*.md'

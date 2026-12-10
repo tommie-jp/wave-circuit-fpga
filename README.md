@@ -1,6 +1,10 @@
 # wave-circuit-fpga
 
+[![ci](https://github.com/tommie-jp/wave-circuit-fpga/actions/workflows/ci.yml/badge.svg)](https://github.com/tommie-jp/wave-circuit-fpga/actions/workflows/ci.yml)
+
 [English](README.md) | [日本語](README.ja.md)
+
+![wave-circuit-fpga: every part of a circuit becomes a small simulator on an FPGA, and parts and nets exchange waves](docs/images/social-preview.png)
 
 A circuit emulator that runs an electronic circuit on an FPGA in real time, by turning every part of the schematic into a small unit of computation.
 The parts only exchange "waves" (one number that combines a voltage and a current). There is no equation (matrix) for the whole circuit anywhere.
@@ -189,3 +193,9 @@ The notes are in Japanese. Each one starts with its conclusion.
 - A way to choose the line resistance from the circuit's shape when the circuit has loops
 - Transistor capacitances and transit time (at high frequency the model does not match a real part)
 - Conversion from a schematic (tommie-fence YAML) to a netlist
+
+## License
+
+MIT ([LICENSE](LICENSE))
+
+LTspice is a trademark of Analog Devices, Inc. Tang Nano is a product of Sipeed.

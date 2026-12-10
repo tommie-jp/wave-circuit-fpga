@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f2033"/><stop offset="1" stop-color="#050b13"/></linearGradient>
+<pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#16283b" stroke-width="1"/></pattern>
+<marker id="ta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f2b134"/></marker>
+<marker id="tb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4cc9f0"/></marker>
+</defs>
+<rect width="1280" height="640" fill="url(#bg)"/>
+<rect width="1280" height="640" fill="url(#grid)" opacity="0.7"/>
+<g transform="translate(0 40)">
+<rect x="75.0" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="75.0" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="118.6" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="118.6" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="162.3" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="162.3" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="205.9" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="205.9" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="249.5" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="249.5" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="293.2" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="293.2" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="336.8" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="336.8" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="380.5" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="380.5" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="424.1" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="424.1" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="467.7" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="467.7" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="511.4" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="511.4" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="555.0" y="54" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="555.0" y="430" width="10" height="16" rx="2" fill="#3a5670"/>
+<rect x="50" y="70" width="540" height="360" rx="14" fill="#0b1622" stroke="#3a5670" stroke-width="2"/>
+<text x="68" y="100" font-family="'DejaVu Sans Mono', monospace" font-size="16" fill="#5f7891">FPGA</text>
+<line x1="190" y1="157" x2="160.0" y2="157" stroke="#f2b134" stroke-width="3" marker-end="url(#ta)"/>
+<line x1="160.0" y1="173" x2="190" y2="173" stroke="#4cc9f0" stroke-width="3" marker-end="url(#tb)"/>
+<line x1="246" y1="157" x2="276.0" y2="157" stroke="#f2b134" stroke-width="3" marker-end="url(#ta)"/>
+<line x1="276.0" y1="173" x2="246" y2="173" stroke="#4cc9f0" stroke-width="3" marker-end="url(#tb)"/>
+<line x1="390" y1="157" x2="360.0" y2="157" stroke="#f2b134" stroke-width="3" marker-end="url(#ta)"/>
+<line x1="360.0" y1="173" x2="390" y2="173" stroke="#4cc9f0" stroke-width="3" marker-end="url(#tb)"/>
+<line x1="446" y1="157" x2="476.0" y2="157" stroke="#f2b134" stroke-width="3" marker-end="url(#ta)"/>
+<line x1="476.0" y1="173" x2="446" y2="173" stroke="#4cc9f0" stroke-width="3" marker-end="url(#tb)"/>
+<rect x="79.0" y="138.0" width="78" height="54" rx="6" fill="#13283d" stroke="#f2f5f8" stroke-width="2"/>
+<text x="118" y="171" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="17" fill="#f2f5f8">Vs+Rs</text>
+<circle cx="218" cy="165" r="25" fill="#13283d" stroke="#f2f5f8" stroke-width="2"/>
+<text x="218" y="171" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="17" fill="#f2f5f8">n1</text>
+<rect x="279.0" y="138.0" width="78" height="54" rx="6" fill="#13283d" stroke="#f2f5f8" stroke-width="2"/>
+<text x="318" y="171" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="17" fill="#f2f5f8">R0</text>
+<circle cx="418" cy="165" r="25" fill="#13283d" stroke="#f2f5f8" stroke-width="2"/>
+<text x="418" y="171" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="17" fill="#f2f5f8">n2</text>
+<rect x="479.0" y="138.0" width="78" height="54" rx="6" fill="#13283d" stroke="#f2f5f8" stroke-width="2"/>
+<text x="518" y="171" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="17" fill="#f2f5f8">RL</text>
+<line x1="105" y1="392" x2="505" y2="392" stroke="#3a5670" stroke-width="1.5"/>
+<text x="105" y="248" font-family="'Noto Sans CJK JP', sans-serif" font-size="16" fill="#a9bcd0">node voltage per tick</text>
+<text x="105" y="412" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="13" fill="#5f7891">0</text>
+<text x="505" y="412" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="13" fill="#5f7891">10 ticks</text>
+<line x1="105" y1="265.2" x2="505" y2="265.2" stroke="#5f7891" stroke-width="1" stroke-dasharray="4 4"/>
+<polyline points="105.0,392.0 145.0,330.1 185.0,268.2 225.0,266.7 265.0,265.2 305.0,265.2 345.0,265.2 385.0,265.2 425.0,265.2 465.0,265.2 505.0,265.2" fill="none" stroke="#f2f5f8" stroke-width="2.5"/>
+<circle cx="105.0" cy="392.0" r="3.5" fill="#f2f5f8"/>
+<circle cx="145.0" cy="330.1" r="3.5" fill="#f2f5f8"/>
+<circle cx="185.0" cy="268.2" r="3.5" fill="#f2f5f8"/>
+<circle cx="225.0" cy="266.7" r="3.5" fill="#f2f5f8"/>
+<circle cx="265.0" cy="265.2" r="3.5" fill="#f2f5f8"/>
+<circle cx="305.0" cy="265.2" r="3.5" fill="#f2f5f8"/>
+<circle cx="345.0" cy="265.2" r="3.5" fill="#f2f5f8"/>
+<circle cx="385.0" cy="265.2" r="3.5" fill="#f2f5f8"/>
+<circle cx="425.0" cy="265.2" r="3.5" fill="#f2f5f8"/>
+<circle cx="465.0" cy="265.2" r="3.5" fill="#f2f5f8"/>
+<circle cx="505.0" cy="265.2" r="3.5" fill="#f2f5f8"/>
+<text x="517" y="270.2" font-family="'DejaVu Sans Mono', monospace" font-size="16" fill="#f2f5f8">n1</text>
+<line x1="105" y1="328.6" x2="505" y2="328.6" stroke="#5f7891" stroke-width="1" stroke-dasharray="4 4"/>
+<polyline points="105.0,392.0 145.0,392.0 185.0,361.0 225.0,330.1 265.0,329.4 305.0,328.6 345.0,328.6 385.0,328.6 425.0,328.6 465.0,328.6 505.0,328.6" fill="none" stroke="#f2f5f8" stroke-width="2.5"/>
+<circle cx="105.0" cy="392.0" r="3.5" fill="#f2f5f8"/>
+<circle cx="145.0" cy="392.0" r="3.5" fill="#f2f5f8"/>
+<circle cx="185.0" cy="361.0" r="3.5" fill="#f2f5f8"/>
+<circle cx="225.0" cy="330.1" r="3.5" fill="#f2f5f8"/>
+<circle cx="265.0" cy="329.4" r="3.5" fill="#f2f5f8"/>
+<circle cx="305.0" cy="328.6" r="3.5" fill="#f2f5f8"/>
+<circle cx="345.0" cy="328.6" r="3.5" fill="#f2f5f8"/>
+<circle cx="385.0" cy="328.6" r="3.5" fill="#f2f5f8"/>
+<circle cx="425.0" cy="328.6" r="3.5" fill="#f2f5f8"/>
+<circle cx="465.0" cy="328.6" r="3.5" fill="#f2f5f8"/>
+<circle cx="505.0" cy="328.6" r="3.5" fill="#f2f5f8"/>
+<text x="517" y="333.6" font-family="'DejaVu Sans Mono', monospace" font-size="16" fill="#f2f5f8">n2</text>
+<text x="385.0" y="253.2" text-anchor="middle" font-family="'Noto Sans CJK JP', sans-serif" font-size="14" fill="#a9bcd0">settled</text>
+<text x="320.0" y="482" text-anchor="middle" font-family="'Noto Sans CJK JP', sans-serif" font-size="17" fill="#a9bcd0">every part and every net computes once per tick, in parallel</text>
+<text x="320.0" y="514" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="16" fill="#5f7891">audio: 48 kHz × 32 ticks = 1.54 M ticks/s</text>
+<text x="650" y="150" font-family="'DejaVu Sans Mono', monospace" font-size="22"><tspan fill="#f2b134">a = (v + z·i) / 2</tspan><tspan x="940" fill="#4cc9f0">b = (v − z·i) / 2</tspan></text>
+<text x="650" y="236" font-family="'Noto Sans CJK JP', sans-serif" font-weight="900" font-size="60" fill="#f2f5f8">wave-circuit-fpga</text>
+<text x="650" y="300" font-family="'Noto Sans CJK JP', sans-serif" font-size="25" fill="#a9bcd0">A real-time circuit emulator for FPGA.</text>
+<text x="650" y="338" font-family="'Noto Sans CJK JP', sans-serif" font-size="25" fill="#a9bcd0">Every part is a small simulator;</text>
+<text x="650" y="376" font-family="'Noto Sans CJK JP', sans-serif" font-size="25" fill="#a9bcd0">parts and nets only exchange waves.</text>
+<rect x="650" y="440" width="180" height="40" rx="20" fill="none" stroke="#3a5670" stroke-width="2"/>
+<text x="740" y="467" text-anchor="middle" font-family="'Noto Sans CJK JP', sans-serif" font-weight="500" font-size="20" fill="#d6e2ee">Python model</text>
+<rect x="842.0" y="440" width="216" height="40" rx="20" fill="none" stroke="#3a5670" stroke-width="2"/>
+<text x="950" y="467" text-anchor="middle" font-family="'Noto Sans CJK JP', sans-serif" font-weight="500" font-size="20" fill="#d6e2ee">LTspice-checked</text>
+<rect x="1070.0" y="440" width="72" height="40" rx="20" fill="none" stroke="#3a5670" stroke-width="2"/>
+<text x="1106" y="467" text-anchor="middle" font-family="'Noto Sans CJK JP', sans-serif" font-weight="500" font-size="20" fill="#d6e2ee">PoC</text>
+</g>
+</svg>

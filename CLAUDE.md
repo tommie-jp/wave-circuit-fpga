@@ -37,7 +37,12 @@
 - `data/ltspice/` — LTspice が出した波形 (CSV)。テストはこれと比べるので、LTspice が無くても回る
 - `docs/` — 検討メモ (`NN-タイトル.md`)
   - `docs/out/` — メモの回路図とグラフを描いた SVG。GitHub で図を見せるためにコミットする
+  - `docs/images/` — リポジトリのサムネ (GitHub の Social preview と README の頭の絵)。
+    `gen_social_preview.py` が英語と日本語の SVG と PNG を書く (headless Chrome で焼く)。
+    収束の曲線は README の図2 と同じ値なので、図2 を直したらこちらも直す
 - `scripts/figures.py` — `docs/` のフェンスを SVG に描き、フェンスの直後に画像の行を書く
+- `.github/workflows/ci.yml` — テスト・ruff・Markdown の lint (Python 3.11 と 3.12)。図は描き直さない
+- `LICENSE` — MIT
 - `package.json` — 図を描く道具 (tommie-fence の circuit-fence と graph-fence)。`npm install` で入れる
 
 ## 動かし方
