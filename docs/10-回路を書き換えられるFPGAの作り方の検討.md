@@ -85,7 +85,7 @@ flowchart TB
 title: 図10-2 B. ネットリストをメモリに置く — 計算の流れは 1 本で、ピンを 1 本ずつ流す
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart LR
+flowchart TB
     PC["PC"] -->|ピンの表を書く| M[("BRAM<br>ピンの表<br>(つながるネット・係数)")]
     M -->|1 クロックに 1 本| U["計算の流れ 1 本<br>(掛け算と足し算)"]
     U -->|ネットの和・波| S[("BRAM<br>ネットの電圧と波")]

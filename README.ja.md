@@ -53,7 +53,7 @@ flowchart TB
 部品とネットは線でつながり、線の上を波が行き来します。
 
 ```mermaid
-flowchart LR
+flowchart TB
     Vs["部品<br>Vs + Rs"] <-->|波| n1(("ネット<br>n1"))
     n1 <-->|波| R0["部品<br>R0"]
     R0 <-->|波| n2(("ネット<br>n2"))

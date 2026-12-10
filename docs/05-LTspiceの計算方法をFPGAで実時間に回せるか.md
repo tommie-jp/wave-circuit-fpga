@@ -122,7 +122,7 @@ notes:
 title: 図5-3 段ごとに分ける — 線形の段は IIR フィルタ、非線形の段だけを素子として解く
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart LR
+flowchart TB
     ANT["アンテナの同調<br>L1・C1"] --> MIX["混合段<br>Q1"] --> IF1["IF の同調<br>L2・C5"] --> AMP["IF 増幅<br>Q2"] --> IF2["IF の同調<br>L3・C7"] --> DET["検波<br>D1"]
     classDef linear stroke-dasharray: 5 5
     class ANT,IF1,IF2 linear

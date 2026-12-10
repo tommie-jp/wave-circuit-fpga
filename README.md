@@ -53,7 +53,7 @@ The circuit is split into **parts** (boxes) and **nets** (circles, the points wh
 Parts and nets are joined by lines, and waves travel along the lines in both directions.
 
 ```mermaid
-flowchart LR
+flowchart TB
     Vs["Part<br>Vs + Rs"] <-->|waves| n1(("Net<br>n1"))
     n1 <-->|waves| R0["Part<br>R0"]
     R0 <-->|waves| n2(("Net<br>n2"))
