@@ -42,6 +42,7 @@ LTspice の作者 Engelhardt の解説 [3] と、SPICE の一般的な作りか�
 ---
 title: 図5-1 LTspice の 1 刻み — どの段も前の段の結果を待つ
 ---
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TB
     A["回路全体の節点方程式 (MNA) を作る"] --> B["疎行列を LU 分解し、<br>前進・後退代入で解く"]
     B --> C{"ニュートン法が<br>収束したか"}
@@ -120,6 +121,7 @@ notes:
 ---
 title: 図5-3 段ごとに分ける — 線形の段は IIR フィルタ、非線形の段だけを素子として解く
 ---
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart LR
     ANT["アンテナの同調<br>L1・C1"] --> MIX["混合段<br>Q1"] --> IF1["IF の同調<br>L2・C5"] --> AMP["IF 増幅<br>Q2"] --> IF2["IF の同調<br>L3・C7"] --> DET["検波<br>D1"]
     classDef linear stroke-dasharray: 5 5

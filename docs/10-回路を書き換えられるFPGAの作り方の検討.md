@@ -61,6 +61,7 @@
 ---
 title: 図10-1 A. 回路ごとに合成する — 回路を変えるたびに合成し直す
 ---
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TB
     NL["ネットリスト<br>(部品の種類・値・<br>つなぎ方)"] -->|道具で変換| V["Verilog<br>(部品とネットを<br>1 つずつ並べる)"]
     V -->|"合成・配置配線<br>(回路ごとに毎回)"| BS["書き込むデータ"]
@@ -83,6 +84,7 @@ flowchart TB
 ---
 title: 図10-2 B. ネットリストをメモリに置く — 計算の流れは 1 本で、ピンを 1 本ずつ流す
 ---
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart LR
     PC["PC"] -->|ピンの表を書く| M[("BRAM<br>ピンの表<br>(つながるネット・係数)")]
     M -->|1 クロックに 1 本| U["計算の流れ 1 本<br>(掛け算と足し算)"]
@@ -129,6 +131,7 @@ A と C の線は、見積もりの範囲 (A は毎秒 25〜75 M tick、C は 4�
 ---
 title: 図10-4 C. 固定の枠 + 設定レジスタ — 合成は 1 回で、つなぎ方はレジスタで選ぶ
 ---
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart LR
     PC["PC"] -->|つなぎ方と係数| R["設定レジスタ"]
     subgraph F["FPGA (合成は 1 回)"]

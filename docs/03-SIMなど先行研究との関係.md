@@ -17,6 +17,7 @@
 ---
 title: 図3-1 先行研究との関係 — 4 つの方式からそれぞれ一部を受け継いでいる
 ---
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TB
     WDF["教科書の WDF<br>(アダプタの木)"] -->|波と台形則| OURS
     MD["多次元 WDF の反復<br>(Schwerdtfeger・Kummert)"] -->|サンプルの中の反復| OURS
@@ -64,21 +65,22 @@ Bernardini・Sarti ら (ミラノ工科大) の方式。原論文 [4] は太陽�
 ---
 title: 図3-2 SIM は全部を 1 つの接合 (行列 S) につなぎ、このプロジェクトはネットごとに分ける
 ---
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TB
     subgraph SIMG["SIM"]
         direction TB
-        P1["部品 1"] <--> S["N ポートの接合<br>散乱行列 S"]
-        P2["部品 2"] <--> S
-        P3["部品 3"] <--> S
-        P4["部品 4"] <--> S
+        P1["部品"] <--> S["N ポートの接合<br>散乱行列 S"]
+        P2["部品"] <--> S
+        P3["部品"] <--> S
+        P4["部品"] <--> S
     end
     subgraph OURSG["このプロジェクト"]
         direction TB
-        Q1["部品 1"] <--> NA(("ネット A"))
-        Q2["部品 2"] <--> NA
+        Q1["部品"] <--> NA(("ネット A"))
+        Q2["部品"] <--> NA
         Q2 <--> NB(("ネット B"))
-        Q3["部品 3"] <--> NB
-        Q4["部品 4"] <--> NB
+        Q3["部品"] <--> NB
+        Q4["部品"] <--> NB
     end
     SIMG ~~~ OURSG
 ```

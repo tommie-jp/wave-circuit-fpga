@@ -30,6 +30,7 @@
 ---
 title: 図9-1 SDR は働きを数式で書き、WDF は回路を計算する
 ---
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TB
     subgraph SDR["普通の SDR"]
         direction LR

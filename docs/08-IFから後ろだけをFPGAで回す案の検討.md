@@ -16,6 +16,7 @@
 ---
 title: 図8-1 本物の部品で組む前半と、FPGA の WDF で回す後半
 ---
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart LR
     subgraph REAL["本物の部品"]
         direction TB
