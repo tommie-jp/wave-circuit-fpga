@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "circuit-fence": "https://github.com/tommie-jp/tommie-fence/releases/download/circuit-fence-v0.55.1/circuit-fence-0.55.1.tgz",
+    "circuit-fence": "https://github.com/tommie-jp/tommie-fence/releases/download/circuit-fence-v0.56.0/circuit-fence-0.56.0.tgz",
     "graph-fence": "https://github.com/tommie-jp/tommie-fence/releases/download/graph-fence-v0.10.0/graph-fence-0.10.0.tgz"
   }
 }
