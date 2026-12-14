@@ -22,7 +22,8 @@
 
 - `wavesim/` — 参照モデル
   - `netlist.py` — 部品とネットリスト、検証に使う回路
-  - `float_sim.py` — 採用した構造の浮動小数点モデル (ダイオードとトランジスタを含む)
+  - `float_sim.py` — 採用した構造の浮動小数点モデル (ダイオードとトランジスタを含む)。
+    部品の種類ごとの係数 (`PartRule`、`TUNED_PART_RULES`) もここにある
   - `fixed_sim.py` — 同じ構造のビット精度の整数モデル (線形の部品だけ)
   - `reference.py` — SPICE 流の計算 (台形則 + 節点方程式 + ニュートン法)。答え合わせ専用
   - `convergence.py` — 必要な tick の数を測る
@@ -50,7 +51,7 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 135 件、約 95 秒 (半分以上は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 145 件、約 105 秒 (半分以上は中波 AM ラジオ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
@@ -60,6 +61,7 @@ uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は p
 .venv/bin/python -m experiments.link_resistance     # 線の抵抗の決め方と tick の数
 .venv/bin/python -m experiments.feedback_circuits   # 正帰還の回路 (約 10 分)
 .venv/bin/python -m experiments.memo_figures       # docs/07 のグラフの数字 (CSV と点列) を出す
+.venv/bin/python -m experiments.part_rules         # 部品ごとの係数と tick の数 (約 15 分)
 
 npm install                                       # 図を描く道具を入れる (最初の 1 回)
 .venv/bin/python -m scripts.figures               # docs/ の図を描き直し、画像の行と名札を書き直す

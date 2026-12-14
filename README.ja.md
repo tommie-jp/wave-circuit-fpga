@@ -132,7 +132,7 @@ Python 3.11 以上が要ります。LTspice は要りません (比べる相手�
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 135 件、約 95 秒
+.venv/bin/python -m pytest                        # 145 件、約 105 秒
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較の表を出す
 ```
 
@@ -196,6 +196,7 @@ VS Code に tommie-fence の拡張 ([Releases](https://github.com/tommie-jp/tomm
 | [08 IF から後ろだけを FPGA で回す案の検討](docs/08-IFから後ろだけをFPGAで回す案の検討.md) | 中波 AM ラジオの後半だけを載せる場合の速さ | [English](docs/08-only-the-stages-after-the-if-on-an-fpga.en.md) |
 | [09 普通の SDR と比べた WDF の長所と短所](docs/09-普通のSDRと比べたWDFの長所と短所.md) | この方式を何に使うのが筋か | [English](docs/09-strengths-and-weaknesses-vs-sdr.en.md) |
 | [10 回路を書き換えられる FPGA の作り方の検討](docs/10-回路を書き換えられるFPGAの作り方の検討.md) | 合成し直さずに回路を書き換える作り方の比較 | [English](docs/10-fpga-with-rewritable-circuits.en.md) |
+| [11 部品ごとの計算方法で tick を減らす](docs/11-部品ごとの計算方法でtickを減らす.md) | 部品が自分の情報だけで決める係数と、8 回路での tick 数 | [English](docs/11-fewer-ticks-with-per-part-rules.en.md) |
 
 ## まだ無いもの
 

@@ -12,7 +12,7 @@ sample period. No matrix describing the whole circuit exists anywhere.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -49,6 +49,40 @@ def source_voltages(kinds: np.ndarray, input_voltage: float | Sequence[float]) -
     voltages = np.zeros(len(kinds))
     voltages[is_source] = values
     return voltages
+
+
+@dataclass(frozen=True)
+class PartRule:
+    """How one kind of part treats the waves arriving at its own pins.
+
+    Each part uses only its own pins' waves (this tick, the last tick, and the end
+    of the last two samples), so the rule stays local to the part.
+
+    * ``relax``: take only this share of each tick's change (1 = take it all).
+    * ``momentum``: add this share of its own pins' change in the last tick.
+      Starts from zero at every sample.
+    * ``predict``: at the start of a sample, move this share of the change between
+      the last two samples further, instead of starting where the last sample ended.
+    """
+
+    relax: float = 1.0
+    momentum: float = 0.0
+    predict: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not (0.0 < self.relax < 2.0 and 0.0 <= self.momentum < 1.0 and self.predict >= 0.0):
+            raise ValueError(f"part rule out of range: {self}")
+
+
+# The same constants for a kind in every circuit (docs/11). Kinds not listed, and
+# every kind when no rules are given, keep the plain update (relax 1, no momentum,
+# start from where the last sample ended). "Q" is the transistor.
+TUNED_PART_RULES: dict[str, PartRule] = {
+    "V": PartRule(predict=0.5),
+    "C": PartRule(predict=0.5),
+    "D": PartRule(relax=0.85, momentum=0.2, predict=0.5),
+    "Q": PartRule(momentum=0.2, predict=0.5),
+}
 
 
 @dataclass(frozen=True)
@@ -208,6 +242,22 @@ class WaveNetwork:
             next_junctions[k] = (vbe, vbc)
         return to_nets, next_junctions
 
+    def rule_arrays(self, rules: Mapping[str, PartRule]) -> tuple[Waves, Waves, Waves]:
+        """``relax``, ``momentum`` and ``predict`` for every pin, shaped like :class:`Waves`."""
+        unknown = set(rules) - {"V", "R", "C", "L", "D", "Q"}
+        if unknown:
+            raise ValueError(f"no such kind of part: {sorted(unknown)}")
+        plain = PartRule()
+
+        def per_pin(name: str) -> Waves:
+            parts = np.array([getattr(rules.get(k, plain), name) for k in self.kinds], dtype=float)
+            q_value = float(getattr(rules.get("Q", plain), name))
+            return Waves(
+                np.repeat(parts.reshape(-1, 1), 2, axis=1), np.full(self.q_nodes.shape, q_value)
+            )
+
+        return per_pin("relax"), per_pin("momentum"), per_pin("predict")
+
     def next_state(self, result: TickResult) -> np.ndarray:
         """Capacitors and inductors remember the wave they just received."""
         reactive = (self.kinds == "C") | (self.kinds == "L")
@@ -225,14 +275,23 @@ def simulate(
     sample_count: int,
     ticks: int,
     observe_node: int,
+    part_rules: Mapping[str, PartRule] | None = None,
     **network_options: float | DiodeModel | np.ndarray | None,
 ) -> np.ndarray:
-    """Voltage of ``observe_node`` at every sample. Waves are kept across samples (warm start)."""
+    """Voltage of ``observe_node`` at every sample. Waves are kept across samples (warm start).
+
+    ``part_rules`` (for example :data:`TUNED_PART_RULES`) changes how each kind of part
+    updates the waves on its own pins; ``None`` keeps the plain update.
+    """
     if sample_count <= 0 or ticks <= 0:
         raise ValueError("sample_count and ticks must be positive")
     network = WaveNetwork(net, **network_options)  # type: ignore[arg-type]
     if not 1 <= observe_node <= node_count(net):
         raise ValueError(f"observe_node {observe_node} is not a node of the netlist")
+    if part_rules is not None:
+        return _simulate_with_rules(
+            network, input_signal, sample_count, ticks, observe_node, part_rules
+        )
     waves = network.zero_waves()
     junctions = network.zero_junctions()
     state = np.zeros(network.part_count)
@@ -242,6 +301,45 @@ def simulate(
         for _ in range(ticks):
             result = network.tick(waves, sources, junctions)
             waves, junctions = result.waves, result.junctions
+        state = network.next_state(result)
+        output[n] = result.node_voltages[observe_node]
+    return output
+
+
+def _simulate_with_rules(
+    network: WaveNetwork,
+    input_signal: InputSignal,
+    sample_count: int,
+    ticks: int,
+    observe_node: int,
+    part_rules: Mapping[str, PartRule],
+) -> np.ndarray:
+    relax, momentum, predict = network.rule_arrays(part_rules)
+    waves = network.zero_waves()
+    junctions = network.zero_junctions()
+    state = np.zeros(network.part_count)
+    output = np.zeros(sample_count)
+    ends: list[Waves] = []  # the waves at the end of the last two samples
+    for n in range(sample_count):
+        sources = network.sources(input_signal(n), state)
+        if len(ends) == 2:
+            last, before = ends
+            waves = Waves(
+                last.parts + predict.parts * (last.parts - before.parts),
+                last.transistors + predict.transistors * (last.transistors - before.transistors),
+            )
+        previous: Waves | None = None
+        for _ in range(ticks):
+            result = network.tick(waves, sources, junctions)
+            parts = waves.parts + relax.parts * (result.waves.parts - waves.parts)
+            q = waves.transistors + relax.transistors * (
+                result.waves.transistors - waves.transistors
+            )
+            if previous is not None:
+                parts = parts + momentum.parts * (waves.parts - previous.parts)
+                q = q + momentum.transistors * (waves.transistors - previous.transistors)
+            previous, waves, junctions = waves, Waves(parts, q), result.junctions
+        ends = [waves, *ends][:2]
         state = network.next_state(result)
         output[n] = result.node_voltages[observe_node]
     return output

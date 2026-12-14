@@ -132,7 +132,7 @@ Python 3.11 or later is required. LTspice is not: the waveforms to compare again
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 135 tests, about 95 s
+.venv/bin/python -m pytest                        # 145 tests, about 105 s
 .venv/bin/python -m experiments.compare_ltspice   # print the comparison with LTspice
 ```
 
@@ -196,6 +196,7 @@ Each note starts with its conclusion. The notes were written in Japanese; the li
 | [08 Running only the stages after the IF on an FPGA](docs/08-only-the-stages-after-the-if-on-an-fpga.en.md) | The tick rate needed for the back half of an AM radio | [Japanese](docs/08-IFから後ろだけをFPGAで回す案の検討.md) |
 | [09 Strengths and weaknesses against an ordinary SDR](docs/09-strengths-and-weaknesses-vs-sdr.en.md) | What this method should be used for | [Japanese](docs/09-普通のSDRと比べたWDFの長所と短所.md) |
 | [10 Building an FPGA whose circuit can be rewritten](docs/10-fpga-with-rewritable-circuits.en.md) | Ways to change the circuit without synthesizing again | [Japanese](docs/10-回路を書き換えられるFPGAの作り方の検討.md) |
+| [11 Fewer ticks with per-part rules](docs/11-fewer-ticks-with-per-part-rules.en.md) | Constants each part decides from its own information, and the ticks in 8 circuits | [Japanese](docs/11-部品ごとの計算方法でtickを減らす.md) |
 
 ## Not done yet
 
