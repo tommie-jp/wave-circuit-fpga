@@ -197,6 +197,7 @@ Each note starts with its conclusion. The notes were written in Japanese; the li
 | [09 Strengths and weaknesses against an ordinary SDR](docs/09-strengths-and-weaknesses-vs-sdr.en.md) | What this method should be used for | [Japanese](docs/09-普通のSDRと比べたWDFの長所と短所.md) |
 | [10 Building an FPGA whose circuit can be rewritten](docs/10-fpga-with-rewritable-circuits.en.md) | Ways to change the circuit without synthesizing again | [Japanese](docs/10-回路を書き換えられるFPGAの作り方の検討.md) |
 | [11 Fewer ticks with per-part rules](docs/11-fewer-ticks-with-per-part-rules.en.md) | Constants each part decides from its own information, and the ticks in 8 circuits | [Japanese](docs/11-部品ごとの計算方法でtickを減らす.md) |
+| [12 Checking real-time operation on the board over JTAG](docs/12-checking-real-time-operation-over-jtag.en.md) | How to check over JTAG, with no external circuit, that the engine runs in real time, and a plan for automated tests (not tried yet) | [Japanese](docs/12-実機のリアルタイム動作をJTAGで確かめる方法.md) |
 
 ## Not done yet
 
