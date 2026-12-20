@@ -19,7 +19,7 @@ Where the note says "proposal", "estimate" or "open", the point is not decided o
 - Use the same arrangement as measuring a part with a vector network analyzer (VNA), called the "virtual VNA" below. The input side and the output side are terminated in the same resistance Z0.
 - Next, **several parts in series and several parts in parallel**. Then filters in the audio band.
 - A real resistor starts to behave like a capacitor at high frequencies. A high-frequency stage is needed to see whether this can be computed too.
-- Run tests that correspond to the **DC analysis and the AC analysis** of LTspice.
+- This method can only do a transient analysis, so **only the transient analysis is compared with LTspice**. The checks that correspond to DC and AC are read from transient runs with a step and a sine.
 - Generate the input inside the FPGA, run in real time, and connect no circuit outside the board. The PC talks over JTAG
   ([12-checking-real-time-operation-over-jtag.en.md](12-checking-real-time-operation-over-jtag.en.md)).
 
@@ -28,8 +28,8 @@ Where the note says "proposal", "estimate" or "open", the point is not decided o
 - **The order of the stages is: fixture standards → one part (R, C, L) → several parts of one kind → mixed parts and audio filters → diode and transistor → high frequency and parasitics → the medium-wave AM radio.**
 - **The comparison is split into three steps.** LTspice against the floating-point model with a tolerance, the floating-point model against the integer model with a tolerance, and the integer model against the FPGA with not one bit of difference.
   The first and second steps already exist in the same form in today's tests. The third does not exist yet.
-- **Three analyses correspond to LTspice.** DC (the settled value after a step), AC (the amplitude and phase after a sine has settled) and transient (the waveform itself).
-  The repository has only the transient one today.
+- **Only the transient analysis is compared with LTspice.** The reason is that a transient analysis is all this method can do. The checks that correspond to DC and AC read the settled value, and the amplitude and phase, from the transient waveform of a step and of a sine.
+  The LTspice results in the repository today are all transient too, and they start the same way (every source from 0 V).
 - **Only R, C and L can be compared with the FPGA right now.** The integer model ([wavesim/fixed_sim.py](../wavesim/fixed_sim.py)) rejects diodes and transistors.
   Its sample rate is also fixed at 48 kHz, and it takes one input.
 - **Even with one part, a series capacitor is not settled at 32 ticks (measured).** With the corner at 1 kHz it needs 131 ticks for 24-bit accuracy.
@@ -48,7 +48,7 @@ Where the note says "proposal", "estimate" or "open", the point is not decided o
 | Start from tests of one part, each in series and in shunt | Decided |
 | The virtual VNA arrangement (both sides terminated in the same Z0). Z0 is a parameter, and 50 Ω goes first | Decided |
 | Split the comparison into three steps. Keep the LTspice results as files in the repository | Decided |
-| Test DC, AC and transient | Decided |
+| Only the transient analysis (`.tran`) is compared with LTspice. The checks that correspond to DC and AC are read from transient runs with a step and a sine | Decided |
 | Which Z0 values to prepare besides 50 Ω (600 Ω, 1 kΩ, a high value of 10 kΩ or more, a low value such as 8 Ω) | Open |
 | The frequency points to test (the proposal in "Frequencies to test" below) | Open |
 | Tolerances (LTspice against the floating-point model, the floating-point model against the integer model) | Open |
@@ -84,23 +84,33 @@ flowchart LR
 - **A match in step 3 does not mean the circuit's answer is right.** An output computed with too few ticks still matches the integer model run with the same number of ticks ("Two kinds of shortage" in note 12).
   Whether the answer is right as a circuit is seen in steps 1 and 2 and against the formula. So the number of ticks is decided on the Python side first.
 
-### How the three LTspice analyses correspond
+### Only the transient analysis is compared with LTspice
 
-The FPGA computes by advancing time. What corresponds directly in LTspice is the transient analysis (`.tran`). DC and AC are read from the result of advancing time.
+This method computes by advancing time. The only thing it can do is a transient analysis. So **only the transient analysis (`.tran`) is compared with LTspice.**
+Comparison with the DC analyses (`.op`, `.dc`) and the AC analysis (`.ac`) of LTspice is not part of the plan.
 
-| Analysis | What the FPGA and the models do | Compared with |
+The checks that correspond to DC and AC are read from the transient waveform. The FPGA and the models on one side and LTspice on the other are read from the same waveform in the same way.
+
+| What is checked | Input | What is read from the transient waveform |
 | --- | --- | --- |
-| DC | Apply a step and read the value after it has settled | The DC result of LTspice (`.op`), the theoretical value |
-| AC | Apply a sine and read the amplitude and phase after it has settled | The AC analysis of LTspice (`.ac`), the theoretical formula |
-| Transient | Read the waveform itself | The transient analysis of LTspice (`.tran`) |
+| What corresponds to DC | A step | The value after it has settled |
+| What corresponds to AC | A sine | The amplitude and phase after it has settled |
+| Transient | A step, a sine | The waveform itself |
 
-- **The LTspice results in the repository today are transient only.** All 14 netlists in [spice/](../spice/) use `.tran`, and none has `.ac` or `.op` (checked). The DC and AC comparisons are still to be added.
+- **The LTspice results in the repository today are all transient already.** All 14 netlists in [spice/](../spice/) use `.tran`, and none has `.ac`, `.op` or `.dc` (checked).
 - **The conventions on the LTspice side follow what is there today.** Give the maximum time step (as in `.tran 0 3m 0 1u`; the audio circuits use 1 µs or 0.5 µs),
   stop LTspice from thinning out the waveform (`.options plotwinsize=0`), and write `Rser=0` on inductors. All 14 netlists are written this way (checked).
-- **The AC analysis is a small-signal computation, linearized around the operating point.** For diodes and transistors it matches the FPGA result only when the amplitude is small enough.
-  Behaviour at large amplitudes is compared in the transient analysis. R, C and L match at any amplitude.
-- **The AC analysis computes at the analog frequency, so it drifts from the trapezoidal rule at 48 kHz at high frequencies** ("Frequencies to test" below).
-  If the shifted frequency `fa = (fs/π)·tan(π·f/fs)` is given to `.ac`, circuits of R, C and L should give the same value (proposal, not tried).
+- **The 14 netlists all start the same way (checked).** Every source is at 0 V at time 0. A step rises over one 48 kHz sample, the supply voltage also rises from 0 V, and a sine starts from 0.
+  No netlist uses the syntax that sets initial values (`uic`, `.ic`).
+  On the model side, the states of C and L and the waves all start from 0. There is no way to give initial values (`simulate` in [wavesim/float_sim.py](../wavesim/float_sim.py), `simulate_fixed`).
+  New netlists also start every source from 0 V.
+- LTspice is said to find the DC operating point before a transient analysis (not checked in the LTspice documentation). If every source is at 0 V, that operating point is all zeros too, the same as the start of the models (estimate).
+  If a supply is at, say, 9 V from the start, LTspice begins where the charging is over and the models begin empty, so the beginning of the waveforms does not match.
+- **A sine is given to LTspice as the 48 kHz samples joined by straight lines (`PWL`).** Four netlists today (the detector, the clipper, the voltage doubler and the common-emitter amplifier) do this (checked). New tests do the same (proposal).
+- **LTspice solves the analog circuit with a fine step, so it drifts from the trapezoidal rule at 48 kHz at high frequencies** ("Frequencies to test" below).
+  Either the tolerance changes with frequency, or the sine given to LTspice is at the shifted frequency `fa = (fs/π)·tan(π·f/fs)` and the settled amplitude and phase are compared (proposal, not tried).
+- The amplitude and phase are read after waiting for the output to settle, over a span of a whole number of periods. Low frequencies make the waveform long (one period is 50 ms at 20 Hz).
+- **Diodes and transistors are compared the same way.** A transient analysis computes the behaviour at large amplitudes as it is, so the waveforms are compared for each input amplitude.
 - The default series resistance of an LTspice inductor, and the parasitic elements that can be set on capacitors and inductors, were not checked in the LTspice documentation.
 
 ## The virtual VNA fixture
@@ -217,7 +227,7 @@ The inputs are a 0.5 V step and a 1 kHz, 0.5 V sine (a table of 48 integers).
 - **Even the series R needs 25 ticks.** 32 ticks are enough.
 - **The series C is not settled at 32 ticks.** The difference shrinks to 106 LSB at 64 ticks and 8 LSB at 256 ticks (step).
   For the amplitude of a 1 kHz sine, 32 ticks give a result 0.4 % too small ("Frequencies to test" below).
-- What to look at in a single-part test (proposal): the settled value of a step (DC), the amplitude and phase of a sine (AC), every sample of the waveform (transient), S11, and that the values fit the word.
+- What to look at in a single-part test (proposal): the settled value of a step, the amplitude and phase of a sine, every sample of the waveform, S11, and that the values fit the word. All are read from the transient waveform.
 
 ### The number of ticks for a series C changes with the corner
 
@@ -329,9 +339,9 @@ A shunt C (1 kHz corner, Z0 = 50 Ω) was run at 0.5 V and 32 ticks, and S21 was 
 | 16 kHz | 3 | +65.40 % | 0.03776 | 0.000001 | −39.47 % |
 
 - **Against the formula with the shift, all 11 points were within 0.00002 in amplitude and 0.003 degrees in phase** (50 Hz and 200 Hz are left out of the table). A series L was about the same (0.00004 or less).
-- So **the comparison with the theoretical formula works at every frequency once the shift is included.** Comparing directly with the analog formula or with LTspice `.ac` means changing the tolerance with frequency.
+- So **the comparison with the theoretical formula works at every frequency once the shift is included.** Comparing directly with the analog formula or with the transient result of LTspice means changing the tolerance with frequency.
 - **A series C run at 32 ticks does not match even the formula with the shift.** The amplitude was 0.4 % small at 1 kHz and 1.3 % small at 8 kHz, and the phase was off by 1 degree. At 256 ticks it is within 0.00002 (measured).
-  Too few ticks show up in the AC test too.
+  Too few ticks show up in the sine test too.
 - How to read the amplitude and phase (proposal): store the output in memory and read it over JTAG (note 12), and let the PC extract one frequency component from a span of a whole number of periods. At 20 Hz one period is 2400 samples, so many samples have to be stored.
 
 ## Stage 4: diode and transistor
@@ -361,7 +371,7 @@ The floating-point model can already run single-part circuits. A 2 V, 1 kHz sine
 
 - A transistor circuit needs two inputs, the signal and the supply. The integer model has one today, so that has to be added too.
 - In the common-emitter circuit the transistor saturates. The point in note 06, "with a uniform line resistance of 500 Ω, saturating circuits need 256 ticks or more", shows up with a single part.
-- For the AC test, make the amplitude small and compare with LTspice `.ac`. Large amplitudes are compared in the transient analysis ("How the three LTspice analyses correspond" above).
+- The comparison with LTspice uses the transient waveform. It is the same for small and large amplitudes ("Only the transient analysis is compared with LTspice" above).
 
 ## Stage 5: high frequency and parasitics
 
@@ -411,12 +421,12 @@ Tried (the reference models were run on the spot, with Python 3.13 and numpy 2.5
 - 2 and 4 parts of one kind, in series and in parallel. Four LC combinations. Reversing a part, and changing the amplitude.
 - S21 at 11 sine points (shunt C, series L), a series C at 3 points, S11.
 - One diode and one transistor (floating-point model). A resistor with a parasitic capacitance added (20 MHz step).
-- The 14 LTspice netlists in the repository today and the tolerances of the tests were read.
+- The 14 LTspice netlists in the repository today (the kind of analysis, the step, how they start, how the input is given) and the tolerances of the tests were read.
 
 Not tried:
 
 - Anything on the FPGA. No Verilog and no test tool has been written yet.
-- Running LTspice. No new LTspice result was produced for this note. The `.ac` and `.op` comparisons are proposals only.
+- Running LTspice. No new LTspice result was produced for this note.
 - The S11 of the shunt arrangement, the L, T and π sections, extreme values, and measuring the five existing linear circuits in the virtual VNA way.
 - The integer computation with line resistances chosen from the shape. It was run in the floating-point model only.
 - What the tolerances should be.
@@ -425,7 +435,7 @@ Not tried:
 
 1. Put a function that builds the virtual VNA fixture, and the expected values of stages 0 to 3 (the S21 formulas, the frequency shift), into the tests of the reference models. They run without an FPGA.
 2. Decide what to do about the number of ticks of the series arrangements (raise the ticks, or put the computation with line resistances chosen from the shape into the integer model).
-3. Write the LTspice netlists of stages 0 to 3 and keep the transient, AC and DC results as files.
+3. Write the LTspice netlists of stages 0 to 3 and keep the transient results for a step and for a sine as files.
 4. Fix the input generator (a step, and a sine made from the 4800-entry table) as tables of integers. Check in the integer model that the values fit the word.
 5. Once the tool that makes Verilog from a netlist (note 10) and the JTAG port (note 12) exist, put the circuits on the FPGA in order, starting from the through of stage 0.
 
