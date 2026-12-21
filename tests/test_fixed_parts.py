@@ -13,9 +13,9 @@ import pytest
 from experiments.ltspice_decks import CASES
 from wavesim.convergence import ticks_needed
 from wavesim.diode import DiodeModel
-from wavesim.fixed_sim import FixedFormat, diode_table, simulate_fixed
+from wavesim.fixed_sim import FixedFormat, diode_table, net_differences, simulate_fixed
 from wavesim.fixture import in_series, part, series_fixture
-from wavesim.float_sim import simulate
+from wavesim.float_sim import WaveNetwork, simulate
 from wavesim.links import part_links
 from wavesim.netlist import (
     CLIPPER,
@@ -23,10 +23,11 @@ from wavesim.netlist import (
     DETECTOR,
     DOUBLER,
     RC_LADDER_3,
+    RINGING_BRIDGE,
     TWIN_T,
 )
 from wavesim.reference import simulate_mna
-from wavesim.signals import detector_sine, sine, step
+from wavesim.signals import detector_sine, sine, sine_plus_step, step
 
 FS = DEFAULT_SAMPLE_RATE_HZ
 LSB_V = 2.0**-20
@@ -100,8 +101,8 @@ def test_the_integer_model_runs_at_other_sample_rates():
     fixed = simulate_fixed(*args, ticks=16, observe_node=4, sample_rate_hz=4 * FS)
 
     wave = simulate(*args, ticks=16, observe_node=4, sample_rate_hz=4 * FS)
-    # 98 LSB, against 46 LSB at 48 kHz: a finer step makes the capacitors' links smaller
-    # and the net weights more uneven, so the 17-bit coefficients cost more
+    # 98 LSB, against 46 LSB at 48 kHz: at a finer step a capacitor changes by less per
+    # sample, and the rounding of every sample adds up in its state (see the test below)
     assert np.abs(fixed.output - wave).max() < 128 * LSB_V
     # sample 200 at 192 kHz and sample 50 at 48 kHz are the same instant
     at_48_khz = simulate_fixed(RC_LADDER_3, step(0.5), 51, ticks=16, observe_node=4).output[50]
@@ -188,3 +189,68 @@ def test_the_doubler_needs_more_than_17_coefficient_bits():
 def test_format_rejects_values_the_model_cannot_use(options):
     with pytest.raises(ValueError, match="need 0"):
         FixedFormat(**options)
+
+
+# --- The difference form of a net (experiments/coefficient_bits.py) -------------------
+
+DIFFERENCE = {"net_form": "difference"}
+
+
+def _distance_lsb(net, signal, samples, node, ticks, options, sample_rate_hz=FS) -> float:
+    """Integer model against the wave simulator on the same links, in LSB of 2**-20 V."""
+    fmt = FixedFormat(**options)
+    links = part_links(net, sample_rate_hz, fmt.capacitor_link_scale)
+    args = (net, signal, samples, ticks, node)
+    wave = simulate(*args, sample_rate_hz=sample_rate_hz, link_ohm=links)
+    fixed = simulate_fixed(*args, fmt=fmt, sample_rate_hz=sample_rate_hz)
+    return float(np.abs(fixed.output - wave).max()) / LSB_V
+
+
+def test_difference_form_stores_every_weight_with_all_17_bits():
+    network = WaveNetwork(DOUBLER, link_ohm=_links(DOUBLER, FIX_A))
+
+    differences = net_differences(network, 17)
+
+    used = differences.mantissa[differences.mantissa > 0]
+    assert ((used >= 1 << 16) & (used <= 1 << 17)).all()  # the top bit is set
+    assert differences.shift.max() == 28  # the weight of 0.00046: 11 bits further down
+    # one pin of every net is the reference and has no weight of its own
+    for node in (1, 2, 3):
+        on_net = network.nodes == node
+        assert (differences.mantissa[on_net] == 0).sum() == 1
+
+
+@pytest.mark.parametrize(
+    ("net", "signal", "node", "ticks", "options", "sum_lsb", "difference_lsb"),
+    [
+        (DOUBLER, detector_sine, 3, 128, {"capacitor_link_shift": 2}, 1107, 73),
+        (RINGING_BRIDGE, sine_plus_step, 3, 32, {}, 428, 17),
+        (TWIN_T, sine_plus_step, 4, 64, {}, 34, 12),
+    ],
+    ids=["doubler", "ringing-bridge", "twin-t"],
+)
+def test_difference_form_mends_small_weights_without_more_bits(
+    net, signal, node, ticks, options, sum_lsb, difference_lsb
+):
+    """17 bits in the difference form are as good as 23 bits in the sum form."""
+    args = (net, signal, 400 if net is not DOUBLER else 241, node, ticks)
+
+    assert _distance_lsb(*args, options) == pytest.approx(sum_lsb, rel=0.05)
+    assert _distance_lsb(*args, {**options, **DIFFERENCE}) == pytest.approx(
+        difference_lsb, rel=0.1, abs=1.0
+    )
+
+
+def test_a_finer_step_needs_more_fraction_bits_and_the_difference_form():
+    """RC ladder at 192 kHz: 134 LSB as it is, 9.5 LSB with 24 fraction bits and differences."""
+    args = (RC_LADDER_3, sine_plus_step, 1600, 4, 32)
+    wide = {"word_bits": 28, "frac_bits": 24, **DIFFERENCE}
+
+    assert _distance_lsb(*args, {}, 4 * FS) == pytest.approx(134, rel=0.05)
+    assert _distance_lsb(*args, {"coef_bits": 23}, 4 * FS) > 120  # more coefficient bits: no help
+    assert _distance_lsb(*args, wide, 4 * FS) < 16
+
+
+def test_format_rejects_an_unknown_net_form():
+    with pytest.raises(ValueError, match="unknown net_form"):
+        FixedFormat(net_form="product")

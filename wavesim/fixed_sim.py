@@ -21,9 +21,11 @@ from .links import part_links
 from .netlist import DEFAULT_SAMPLE_RATE_HZ, GROUND, Netlist, node_count
 
 Rounding = Literal["floor", "nearest", "toward_zero"]
+NetForm = Literal["sum", "difference"]
 
 PART_SHIFT_BITS = 2  # divide by 4: valid only when link resistance = port resistance / 2
 _MAX_CAPACITOR_LINK_SHIFT = 4
+_NET_GUARD_BITS = 6  # the difference form keeps these below the LSB until its last shift
 _MAX_INT64_BITS = 62
 
 
@@ -38,6 +40,12 @@ class FixedFormat:
     "fix A" of docs/13. The part then multiplies by 2**(j+1) - 1 (a shift and a subtract)
     and shifts right by j + 2.
 
+    net_form: how a net weighs its pins. "sum" multiplies every pin by its weight, all
+    with ``coef_bits`` fraction bits, so a weight of 0.0005 keeps 6 significant bits of 17.
+    "difference" starts from the pin with the largest weight and adds weight x (pin - that
+    pin) for the others; each weight is then stored as a ``coef_bits``-bit number with its
+    own shift and keeps all its bits however small it is. One multiplier fewer per net.
+
     diode_seen_bits: signed width of the voltage a diode sees and looks up (twice the
     difference of two waves, so it needs 2 bits more than a wave: 26 bits = +-32 V).
     diode_step_bits: the table has one entry every 2**diode_step_bits LSB (14 = 15.6 mV,
@@ -49,6 +57,7 @@ class FixedFormat:
     coef_bits: int = 17
     rounding: Rounding = "nearest"
     capacitor_link_shift: int = 0
+    net_form: NetForm = "sum"
     diode_seen_bits: int = 26
     diode_step_bits: int = 14
 
@@ -59,6 +68,8 @@ class FixedFormat:
             raise ValueError("word_bits + coef_bits does not fit the int64 model")
         if not 0 <= self.capacitor_link_shift <= _MAX_CAPACITOR_LINK_SHIFT:
             raise ValueError(f"need 0 <= capacitor_link_shift <= {_MAX_CAPACITOR_LINK_SHIFT}")
+        if self.net_form not in ("sum", "difference"):
+            raise ValueError(f"unknown net_form: {self.net_form!r}")
         if not 0 < self.diode_step_bits < self.diode_seen_bits - 1:
             raise ValueError("need 0 < diode_step_bits < diode_seen_bits - 1")
         if self.diode_seen_bits + self.diode_step_bits > _MAX_INT64_BITS:
@@ -130,11 +141,47 @@ def diode_table(model: DiodeModel, fmt: FixedFormat) -> np.ndarray:
 
 
 @dataclass(frozen=True)
+class NetDifferences:
+    """The weights of the "difference" net form.
+
+    A net's voltage is the reference pin's value plus, for every other pin,
+    ``mantissa * (pin - reference) >> shift``. The reference is the pin with the largest
+    weight; its own weight is whatever the others leave, so the weights always add up
+    to one without any correction.
+    """
+
+    reference_part: np.ndarray  # per node (index 0, ground, is unused)
+    reference_pin: np.ndarray
+    mantissa: np.ndarray  # per pin; 0 on the reference pins and on ground
+    shift: np.ndarray  # per pin
+
+
+def net_differences(network: WaveNetwork, coef_bits: int) -> NetDifferences:
+    nodes = node_count(network.net) + 1
+    reference_part, reference_pin = np.zeros(nodes, np.int64), np.zeros(nodes, np.int64)
+    mantissa = np.zeros(network.nodes.shape, np.int64)
+    shift = np.full(network.nodes.shape, coef_bits, np.int64)
+    for node in range(1, nodes):
+        pins = [tuple(pin) for pin in np.argwhere(network.nodes == node)]
+        reference = max(pins, key=lambda pin: network.net_weights[pin])
+        reference_part[node], reference_pin[node] = reference
+        for pin in pins:
+            if pin == reference:
+                continue
+            weight = float(network.net_weights[pin])
+            # weight = mantissa / 2**shift with the mantissa's top bit set
+            shift[pin] = coef_bits - 1 - math.floor(math.log2(weight))
+            mantissa[pin] = round(weight * 2.0 ** int(shift[pin]))
+    return NetDifferences(reference_part, reference_pin, mantissa, shift)
+
+
+@dataclass(frozen=True)
 class _Parts:
     """What the integer tick needs to know about the two-pin parts."""
 
     network: WaveNetwork
     coefs: np.ndarray
+    differences: NetDifferences | None
     link_shift: np.ndarray  # j of every part (0 except capacitors with no pin on ground)
     is_diode: np.ndarray
     table: np.ndarray
@@ -166,6 +213,7 @@ def simulate_fixed(
     parts = _Parts(
         network,
         net_coefficients(network, fmt.coef_bits),
+        net_differences(network, fmt.coef_bits) if fmt.net_form == "difference" else None,
         np.where(is_c & ungrounded, fmt.capacitor_link_shift, 0),
         is_diode,
         diode_table(diode if diode is not None else DiodeModel(), fmt)
@@ -241,8 +289,21 @@ def _tick(
             parts.is_diode, _diode_answer(parts, np.where(parts.is_diode, seen, 0), fmt), drop
         )
     to_nets = np.stack([waves[:, 0] - drop, waves[:, 1] + drop], axis=1)
-    sums = np.zeros(node_count(network.net) + 1, np.int64)
-    np.add.at(sums, network.nodes, parts.coefs * (2 * to_nets))
-    node_v = shift_right(sums, fmt.coef_bits, fmt.rounding)
+    node_v = _node_voltages(parts, 2 * to_nets, fmt)
     next_waves = np.where(network.is_ground, -to_nets, node_v[network.nodes] - to_nets)
     return next_waves, node_v
+
+
+def _node_voltages(parts: _Parts, pin_values: np.ndarray, fmt: FixedFormat) -> np.ndarray:
+    """The weighted mean of the pins of every net (index 0, ground, stays 0)."""
+    network = parts.network
+    sums = np.zeros(node_count(network.net) + 1, np.int64)
+    if parts.differences is None:
+        np.add.at(sums, network.nodes, parts.coefs * pin_values)
+        return shift_right(sums, fmt.coef_bits, fmt.rounding)
+    diff = parts.differences
+    reference = pin_values[diff.reference_part, diff.reference_pin]
+    reference[GROUND] = 0
+    products = diff.mantissa * (pin_values - reference[network.nodes])
+    np.add.at(sums, network.nodes, products >> (diff.shift - _NET_GUARD_BITS))
+    return reference + shift_right(sums, _NET_GUARD_BITS, fmt.rounding)

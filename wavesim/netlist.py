@@ -236,6 +236,18 @@ SUPERHET: Netlist = (
 )
 SUPERHET_SAMPLE_RATE_HZ = 20e6
 
+# docs/13, stage 5: the antenna tank (L1, C1) and the detector (D1, C9, R10) of SUPERHET
+# and nothing else: what a crystal radio is made of. Runs at SUPERHET_SAMPLE_RATE_HZ and
+# needs a strong signal, since nothing amplifies. The output is node 2.
+CRYSTAL_RADIO: Netlist = (
+    Part("Vant", "V", 1, 0, 50.0),
+    Part("L1", "L", 1, 0, 1e-6),
+    Part("C1", "C", 1, 0, 71.8e-9),
+    Part("D1", "D", 1, 2),
+    Part("C9", "C", 2, 0, 470e-12),
+    Part("R10", "R", 2, 0, 100e3),
+)
+
 
 # Three circuits with positive feedback (docs/07). Each takes the 9 V supply as a source.
 
