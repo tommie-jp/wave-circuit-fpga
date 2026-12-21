@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from experiments.ltspice_decks import TRANSISTOR_CASES, deck_of
-from wavesim.float_sim import simulate
+from wavesim.float_sim import WaveNetwork, simulate
 from wavesim.ltspice import deck, sample_waveform
 from wavesim.netlist import COMMON_EMITTER, DEFAULT_SAMPLE_RATE_HZ, EMITTER_FOLLOWER, Transistor
 from wavesim.reference import simulate_mna
@@ -98,3 +98,35 @@ def test_the_slow_part_is_the_steep_fall_of_the_collector_not_the_saturated_floo
 
     assert error[saturated].max() < 1e-3
     assert error[~saturated].max() == pytest.approx(0.439, rel=0.1)
+
+
+# --- The link of an emitter on ground (experiments/common_emitter_ticks.py) -----------
+
+EMITTER_100 = {**MATCHED, "grounded_emitter_ohm": 100.0}
+
+
+def test_matched_rule_gives_the_grounded_emitter_a_link_far_from_what_it_looks_like():
+    matched = WaveNetwork(COMMON_EMITTER, **MATCHED).q_link_r[0]
+    mended = WaveNetwork(COMMON_EMITTER, **EMITTER_100).q_link_r[0]
+
+    assert matched == pytest.approx([10e3, 4.7e3, 4.7e3])  # base, collector, emitter
+    assert mended == pytest.approx([10e3, 4.7e3, 10e3 / 300.0 + 100.0])
+
+
+def test_a_100_ohm_emitter_link_brings_the_common_emitter_to_32_ticks():
+    """1.2 V off at 32 ticks with the matched rule, 0.19 mV with the emitter's link mended."""
+    assert _distance_mv(COMMON_EMITTER, 32, MATCHED) == pytest.approx(1224.0, rel=0.1)
+    assert _distance_mv(COMMON_EMITTER, 16, EMITTER_100) == pytest.approx(0.23, rel=0.15)
+    assert _distance_mv(COMMON_EMITTER, 32, EMITTER_100) == pytest.approx(0.19, rel=0.15)
+
+
+def test_the_emitter_option_leaves_a_circuit_without_a_grounded_emitter_alone():
+    plain = WaveNetwork(EMITTER_FOLLOWER, **MATCHED).q_link_r
+    mended = WaveNetwork(EMITTER_FOLLOWER, **EMITTER_100).q_link_r
+
+    assert (plain == mended).all()
+
+
+def test_the_emitter_option_needs_matched_links():
+    with pytest.raises(ValueError, match="needs match_transistor_links"):
+        WaveNetwork(COMMON_EMITTER, grounded_emitter_ohm=100.0)

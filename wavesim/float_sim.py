@@ -115,14 +115,25 @@ class WaveNetwork:
         transistor_link_ohm: float = DEFAULT_TRANSISTOR_LINK_OHM,
         link_ohm: np.ndarray | None = None,
         match_transistor_links: bool = False,
+        grounded_emitter_ohm: float | None = None,
     ) -> None:
         """``link_ohm`` gives every pin of every two-pin part its own link resistance
         (shape: parts x 2; a pin on ground may have 0, which removes its link);
         ``link_scale`` and ``diode_link_ohm`` are then not used.
         ``match_transistor_links`` gives every transistor pin the parallel of the port
         resistances of the two-pin parts on its net, instead of ``transistor_link_ohm``.
+        With it, ``grounded_emitter_ohm`` gives an emitter on ground the link
+        ``base link / forward beta + grounded_emitter_ohm`` instead of the smallest link
+        of the transistor: about what the emitter looks like from outside. 100 Ohm cuts
+        the common emitter of docs/13 from 440 ticks to 25.
         """
         validate(net)
+        if grounded_emitter_ohm is not None and not (
+            match_transistor_links and grounded_emitter_ohm > 0.0
+        ):
+            raise ValueError(
+                "grounded_emitter_ohm needs match_transistor_links and a positive value"
+            )
         links = (link_scale, diode_link_ohm, transistor_link_ohm)
         if sample_rate_hz <= 0.0 or min(links) <= 0.0:
             raise ValueError("sample rate and link resistances must be positive")
@@ -143,7 +154,7 @@ class WaveNetwork:
         self.q_nodes = np.array([q.pins for q in self.transistors], dtype=int).reshape(-1, 3)
         self.q_is_ground = self.q_nodes == GROUND
         self.q_link_r = (
-            self._matched_transistor_links(transistor_link_ohm)
+            self._matched_transistor_links(transistor_link_ohm, grounded_emitter_ohm)
             if match_transistor_links
             else np.full(self.q_nodes.shape, transistor_link_ohm)
         )
@@ -166,11 +177,14 @@ class WaveNetwork:
             raise ValueError("link_ohm must be positive (0 is allowed only on a ground pin)")
         return links.copy()
 
-    def _matched_transistor_links(self, fallback_ohm: float) -> np.ndarray:
+    def _matched_transistor_links(
+        self, fallback_ohm: float, grounded_emitter_ohm: float | None = None
+    ) -> np.ndarray:
         """Per pin: the parallel of the port resistances of the two-pin parts on its net.
 
         A net with no such part gets ``fallback_ohm``; a pin on ground gets the
-        smallest link of the same transistor.
+        smallest link of the same transistor, or, an emitter with ``grounded_emitter_ohm``
+        given, ``base link / forward beta + grounded_emitter_ohm``.
         """
         port_r = np.repeat(self.port_r[:, None], 2, axis=1)
         conductance = np.zeros(node_count(self.net) + 1)
@@ -178,7 +192,15 @@ class WaveNetwork:
         on_net = conductance[self.q_nodes]
         links = np.where(on_net > 0.0, 1.0 / np.where(on_net > 0.0, on_net, 1.0), fallback_ohm)
         floating = np.where(self.q_is_ground, np.inf, links)
-        return np.where(self.q_is_ground, floating.min(axis=1, keepdims=True), links)
+        matched = np.where(self.q_is_ground, floating.min(axis=1, keepdims=True), links)
+        if grounded_emitter_ohm is None:
+            return matched
+        base, emitter = 0, 2  # the order of Transistor.pins
+        for k, transistor in enumerate(self.transistors):
+            if self.q_is_ground[k, emitter] and not self.q_is_ground[k, base]:
+                beta = transistor.model.forward_beta
+                matched[k, emitter] = matched[k, base] / beta + grounded_emitter_ohm
+        return matched
 
     @property
     def part_count(self) -> int:
