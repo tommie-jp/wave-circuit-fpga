@@ -55,12 +55,13 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 562 件、約 135 秒 (半分は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 565 件、約 135 秒 (半分は中波 AM ラジオ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
 .venv/bin/python -m experiments.ltspice_decks     # 仮想 VNA の代表の回路の LTspice のネットリストを spice/ に書く
 .venv/bin/python -m experiments.diode_table       # ダイオードの式を表に置き換えたときの出力の変わり方
+.venv/bin/python -m experiments.diode_links       # ダイオードの線の抵抗の決め方と、波の大きさ・tick の数
 .venv/bin/python -m experiments.tick_count        # 必要な tick の数
 .venv/bin/python -m experiments.fixed_point       # 固定小数点の精度
 .venv/bin/python -m experiments.convergence_theory  # 収束の理論を数値で確かめる

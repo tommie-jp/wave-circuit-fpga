@@ -9,14 +9,15 @@ simulator's ticks. The integer model does not handle diodes yet.
 import numpy as np
 import pytest
 
+from experiments.diode_links import links_for, matched_diode_links, run
 from experiments.ltspice_decks import CASES
 from wavesim.diode import DiodeModel
 from wavesim.fixture import diode, in_series, part, series_fixture, shunt_fixture
-from wavesim.float_sim import simulate
+from wavesim.float_sim import WaveNetwork, simulate
 from wavesim.ltspice import sample_waveform
-from wavesim.netlist import DEFAULT_SAMPLE_RATE_HZ
+from wavesim.netlist import DEFAULT_SAMPLE_RATE_HZ, DETECTOR, DOUBLER
 from wavesim.reference import simulate_mna
-from wavesim.signals import oversampled, sine, step
+from wavesim.signals import detector_sine, oversampled, sine, step
 
 FS = DEFAULT_SAMPLE_RATE_HZ
 MODEL = DiodeModel()
@@ -139,3 +140,49 @@ def test_z0_far_from_the_diode_link_needs_many_more_ticks():
     at_1_kohm = TICK_ERRORS_MV["vna-shunt-d-1000-2000mv"][1]
 
     assert at_50_ohm / at_1_kohm > 500.0
+
+
+# --- The diode's link resistance (experiments/diode_links.py) ------------------------
+
+
+def test_matched_links_are_the_parallel_of_the_parts_around_each_pin():
+    shunt = matched_diode_links(shunt_fixture(diode(), 50.0).net)
+    detector = matched_diode_links(DETECTOR)
+
+    assert shunt[1] == pytest.approx([25.0, 25.0])  # 50 Ohm source and load; ground pin copies
+    assert detector[1].sum() == pytest.approx(153.1, abs=0.1)  # 50 Ohm, then 100 nF with 10 kOhm
+    assert detector[0] == pytest.approx([25.0, 25.0])  # the source keeps port resistance / 2
+
+
+def _at_32_ticks(case, rule: str) -> tuple[float, float, float]:
+    """(distance to the reference in mV, largest voltage a diode sees, largest wave)."""
+    net, signal, samples, node = case
+    network = WaveNetwork(net, link_ohm=links_for(net, rule))
+    output, seen_peak, wave_peak = run(network, signal, samples, node, 32)
+    distance = 1e3 * float(np.abs(output - simulate_mna(net, signal, samples, node)).max())
+    return distance, seen_peak, wave_peak
+
+
+def _deck_case(name: str):
+    case = DIODE_CASES[name]
+    return case.net, case.signal, case.samples, case.node
+
+
+def test_only_the_voltage_the_diode_sees_passes_8_v_not_the_waves():
+    """500 Ohm links in a 50 Ohm fixture: a 2 V input, waves of 3.8 V, and the diode sees 13 V."""
+    _, seen_peak, wave_peak = _at_32_ticks(_deck_case("vna-series-d-50-2000mv"), "500 Ohm")
+
+    assert seen_peak == pytest.approx(13.16, abs=0.05)
+    assert wave_peak == pytest.approx(3.79, abs=0.05)
+
+
+def test_matching_helps_the_50_ohm_fixture_and_hurts_the_doubler():
+    fixture = _deck_case("vna-shunt-d-50-2000mv")
+    doubler = (DOUBLER, detector_sine, 241, 3)
+
+    assert _at_32_ticks(fixture, "500 Ohm")[0] == pytest.approx(7.05, rel=0.05)
+    assert _at_32_ticks(fixture, "matched")[0] == pytest.approx(0.012, rel=0.1)
+    assert _at_32_ticks(doubler, "500 Ohm")[0] == pytest.approx(36.8, rel=0.05)
+    assert _at_32_ticks(doubler, "matched")[0] == pytest.approx(147.0, rel=0.05)
+    # what the doubler needs is the fix for its series capacitor (docs/13, fix A)
+    assert _at_32_ticks(doubler, "500 Ohm + A")[0] == pytest.approx(0.096, rel=0.1)
