@@ -13,18 +13,16 @@ from wavesim.fixed_sim import FixedFormat, simulate_fixed
 from wavesim.fixture import (
     Fixture,
     impedance,
+    measure_s_parameters,
     open_fixture,
+    part,
     series_fixture,
-    series_s11,
-    series_s21,
     shunt_fixture,
-    shunt_s11,
     shunt_s21,
     through_fixture,
     warped_hz,
 )
 from wavesim.float_sim import simulate
-from wavesim.measure import sine_phasor
 from wavesim.netlist import DEFAULT_SAMPLE_RATE_HZ, validate
 from wavesim.reference import simulate_mna
 from wavesim.signals import sine, step
@@ -57,37 +55,20 @@ def _fixture(name: str, z0: float = Z0, scale: float = 1.0) -> Fixture:
     arrangement, kind, value, _, _ = DUTS[name]
     value = value / scale if kind == "C" else value * scale
     build = series_fixture if arrangement == "series" else shunt_fixture
-    return build(kind, value, z0)
+    return build(part(kind, value), z0)
 
 
 def _formulas(name: str, freq_hz: float) -> tuple[complex, complex]:
     """(S21, S11) of the analog circuit at the frequency the trapezoidal rule maps to."""
-    arrangement, kind, value, _, _ = DUTS[name]
-    z = impedance(kind, value, warped_hz(freq_hz, FS))
-    if arrangement == "series":
-        return series_s21(z, Z0), series_s11(z, Z0)
-    return shunt_s21(z, Z0), shunt_s11(z, Z0)
+    return _fixture(name).formula(warped_hz(freq_hz, FS))
 
 
 def _measured(fixture: Fixture, freq_hz: int, run) -> tuple[complex, complex]:
     """(S21, S11) read from the settled sine response; ``run(net, signal, count, node)``."""
-    period = round(FS / freq_hz)
-    settle = -(-SETTLE_SAMPLES // period) * period
-    measure = max(period, 48)
-    signal = sine(freq_hz, INPUT_V, FS)
-    count = settle + measure
-    source = sine_phasor(np.array([signal(n) for n in range(settle, count)]), freq_hz, FS)
-
-    def phasor(node: int) -> complex:
-        return sine_phasor(run(fixture.net, signal, count, node)[settle:], freq_hz, FS)
-
-    return fixture.s21(phasor(fixture.output_node), source), fixture.s11(
-        phasor(fixture.input_node), source
-    )
+    return measure_s_parameters(fixture, run, freq_hz, INPUT_V, FS, SETTLE_SAMPLES)
 
 
-def _mna(net, signal, count, node):
-    return simulate_mna(net, signal, count, node)
+_mna = simulate_mna
 
 
 # --- Stage 0: the fixture alone -------------------------------------------------------
@@ -116,9 +97,9 @@ def test_open_fixture_passes_nothing():
 
 def test_a_short_cannot_be_written_but_10_milliohm_can():
     with pytest.raises(ValueError, match="value must be positive"):
-        validate(shunt_fixture("R", 0.0, Z0).net)
+        validate(shunt_fixture(part("R", 0.0), Z0).net)
 
-    fixture = shunt_fixture("R", 0.01, Z0)
+    fixture = shunt_fixture(part("R", 0.01), Z0)
     wave = simulate(fixture.net, step(INPUT_V), 10, ticks=2, observe_node=fixture.output_node)
 
     expected = INPUT_V / 2.0 * abs(shunt_s21(0.01, Z0))
@@ -127,7 +108,7 @@ def test_a_short_cannot_be_written_but_10_milliohm_can():
 
 def test_fixture_rejects_a_bad_z0():
     with pytest.raises(ValueError, match="z0 must be positive"):
-        series_fixture("R", 50.0, 0.0)
+        series_fixture(part("R", 50.0), 0.0)
 
 
 # --- Stage 1, comparison 1: formula <-> simulate_mna ----------------------------------
@@ -156,7 +137,7 @@ def test_the_analog_formula_is_21_percent_off_at_12_khz():
     """Without the frequency warp the shunt capacitor reads 21 % low (docs/13)."""
     s21, _ = _measured(_fixture("shunt C"), 12000, _mna)
 
-    analog = shunt_s21(impedance("C", DUTS["shunt C"][2], 12000.0), Z0)
+    analog = shunt_s21(impedance(part("C", DUTS["shunt C"][2]), 12000.0), Z0)
 
     assert abs(s21) / abs(analog) - 1.0 == pytest.approx(-0.2136, abs=1e-3)
 
