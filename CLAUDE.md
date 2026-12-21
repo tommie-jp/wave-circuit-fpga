@@ -24,7 +24,8 @@
   - `netlist.py` — 部品とネットリスト、検証に使う回路
   - `float_sim.py` — 採用した構造の浮動小数点モデル (ダイオードとトランジスタを含む)。
     部品の種類ごとの係数 (`PartRule`、`TUNED_PART_RULES`) もここにある
-  - `fixed_sim.py` — 同じ構造のビット精度の整数モデル (R・C・L・電源・ダイオード。ダイオードは表を引く。トランジスタは未対応)
+  - `fixed_sim.py` — 同じ構造のビット精度の整数モデル (R・C・L・電源・ダイオード。ダイオードは表を引く。トランジスタは未対応)。
+    ネットの計算は、重みを掛けて足す形 (既定) と、基準のピンとの差に重みを掛ける形 (`net_form="difference"`) を選べる
   - `reference.py` — SPICE 流の計算 (台形則 + 節点方程式 + ニュートン法)。答え合わせ専用
   - `convergence.py` — 必要な tick の数を測る
   - `bjt.py` — NPN トランジスタ (ガンメル・プーンの直流の部分) と 2SC1815-GR の値。3 本のピンの線に対して解く
@@ -45,23 +46,27 @@
   - `docs/images/` — リポジトリのサムネ (GitHub の Social preview と README の頭の絵)。
     `gen_social_preview.py` が英語と日本語の SVG と PNG を書く (headless Chrome で焼く)。
     収束の曲線は README の図2 と同じ値なので、図2 を直したらこちらも直す
-- `scripts/figures.py` — `docs/` のフェンスを SVG に描き、フェンスの 1 行目に名札のコメント、フェンスの直後に画像の行を書く
+- `scripts/figures.py` — `docs/` のフェンス (回路図・グラフ・オシロスコープの画面) を SVG に描き、フェンスの 1 行目に名札のコメント、フェンスの直後に画像の行を書く
 - `.github/workflows/ci.yml` — テスト・ruff・Markdown の lint (Python 3.11 と 3.12)。図は描き直さない
 - `LICENSE` — MIT
-- `package.json` — 図を描く道具 (tommie-fence の circuit-fence と graph-fence)。`npm install` で入れる
+- `package.json` — 図を描く道具 (tommie-fence の circuit-fence・graph-fence・scope-fence)。`npm install` で入れる
 
 ## 動かし方
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 601 件、約 160 秒 (4 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 614 件、約 170 秒 (4 割は中波 AM ラジオ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
 .venv/bin/python -m experiments.ltspice_decks     # 仮想 VNA の代表の回路の LTspice のネットリストを spice/ に書く
 .venv/bin/python -m experiments.diode_table       # ダイオードの式を表に置き換えたときの出力の変わり方
 .venv/bin/python -m experiments.diode_links       # ダイオードの線の抵抗の決め方と、波の大きさ・tick の数
+.venv/bin/python -m experiments.coefficient_bits  # ネットの係数と語のビット数、差で持つ形の効き (約 3 分)
+.venv/bin/python -m experiments.fixture_response  # docs/13 のグラフの ○ の値 (docs/13-response-*.csv) を書く
+.venv/bin/python -m experiments.crystal_radio_scope  # docs/13 のオシロの図の波形 (docs/13-crystal-radio*.csv) を書く
+.venv/bin/python -m experiments.crystal_radio_graphs # docs/13 のゲルマラジオのスペクトルと特性の値を書く (約 1 分)
 .venv/bin/python -m experiments.tick_count        # 必要な tick の数
 .venv/bin/python -m experiments.fixed_point       # 固定小数点の精度
 .venv/bin/python -m experiments.convergence_theory  # 収束の理論を数値で確かめる
@@ -82,7 +87,7 @@ npm install                                       # 図を描く道具を入れ�
 2. **マージは fast-forward のみ**: 作業ブランチを切ってコミットし、`git merge --ff-only` で main に取り込む
 3. **コミットは conventional commits 形式** (`feat:` / `fix:` / `docs:` / `chore:` など)
 4. **Markdown は lint を通す**: `npx markdownlint-cli 'CLAUDE.md' 'README.md' 'README.ja.md' 'docs/*.md'`
-5. **`docs/` の回路図やグラフのフェンスを足す・直したら `scripts.figures` を回す**: GitHub はフェンスを図にしないので、
+5. **`docs/` の回路図・グラフ・オシロスコープの画面のフェンスを足す・直したら `scripts.figures` を回す**: GitHub はフェンスを図にしないので、
    フェンスの直後に同じ図の SVG (`docs/out/`) への画像の行を置いている。
    フェンスの 1 行目 (`title:` の前) には何の図かを示す名札のコメント
    (`# 回路図 (tommie-fence の circuit フェンス)`、`*.en.md` では `# Schematic (tommie-fence circuit fence)`) を置く。

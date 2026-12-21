@@ -2,12 +2,13 @@
   "name": "wave-circuit-fpga-docs",
   "version": "0.0.0",
   "private": true,
-  "description": "docs/ の回路図とグラフを SVG に描くための道具 (scripts/figures.py が使う)",
+  "description": "docs/ の回路図・グラフ・オシロスコープの画面を SVG に描くための道具 (scripts/figures.py が使う)",
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
     "circuit-fence": "https://github.com/tommie-jp/tommie-fence/releases/download/circuit-fence-v0.56.0/circuit-fence-0.56.0.tgz",
-    "graph-fence": "https://github.com/tommie-jp/tommie-fence/releases/download/graph-fence-v0.10.0/graph-fence-0.10.0.tgz"
+    "graph-fence": "https://github.com/tommie-jp/tommie-fence/releases/download/graph-fence-v0.10.0/graph-fence-0.10.0.tgz",
+    "scope-fence": "https://github.com/tommie-jp/tommie-fence/releases/download/scope-fence-v0.13.0/scope-fence-0.13.0.tgz"
   }
 }

@@ -1,6 +1,6 @@
 """Draw the figures of the fences in docs/ and point to them so GitHub can show them.
 
-GitHub does not draw ```circuit or ```graph fences. This script renders every such
+GitHub does not draw ```circuit, ```graph or ```scope fences. This script renders every such
 fence in docs/*.md to an SVG under docs/out/<kind>/ and writes one image line right
 after the fence. It also writes a label comment as the first line inside the fence
 (``# 回路図 (tommie-fence の circuit フェンス)``), because GitHub does not show the language
@@ -28,13 +28,21 @@ DOCS_DIR = ROOT / "docs"
 OUT_DIR_NAME = "out"
 # What the figure is: the alt text of the image line and the first word of the label line.
 FIGURE_NAMES = {
-    "ja": {"circuit": "回路図", "graph": "グラフ"},
-    "en": {"circuit": "Schematic", "graph": "Graph"},
+    "ja": {
+        "circuit": "回路図",
+        "graph": "グラフ",
+        "scope": "オシロスコープの画面",
+    },
+    "en": {
+        "circuit": "Schematic",
+        "graph": "Graph",
+        "scope": "Oscilloscope screen",
+    },
 }
 KINDS = tuple(FIGURE_NAMES["ja"])
 ENGLISH_SUFFIX = ".en"
 # The circuit SVG needs its TeX fonts embedded, or GitHub shows broken glyphs for ohm and micro.
-RENDER_OPTIONS = {"circuit": ("--embed-fonts",), "graph": ()}
+RENDER_OPTIONS = {"circuit": ("--embed-fonts",), "graph": (), "scope": ()}
 GENERATED_SUFFIXES = (".svg", ".tex")
 
 # CommonMark: up to 3 spaces, then 3 or more backticks or tildes. The first word is the kind.
@@ -73,7 +81,7 @@ def _closes(line: str, opened: _Opened) -> bool:
 
 
 def find_fences(lines: list[str]) -> list[Fence]:
-    """Closed ```circuit and ```graph fences, in order.
+    """Closed figure fences (```circuit, ```graph, ```scope), in order.
 
     Other fences are skipped over whole, so a figure fence shown inside one is not taken.
     """
