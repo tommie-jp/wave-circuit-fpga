@@ -72,9 +72,11 @@ def test_deck_writes_a_diode_as_the_bare_shockley_equation():
     assert not any(line.startswith(".temp") for line in lines)  # 27 C is LTspice's default
 
 
-def test_deck_rejects_parts_it_cannot_write_yet():
-    with pytest.raises(ValueError, match="R, C, L, D and V only"):
-        deck(CE_AMPLIFIER, amplifier_inputs, 3, FS, output_node=4, title="demo")
+def test_deck_writes_a_circuit_with_a_transistor_and_two_sources():
+    lines = deck(CE_AMPLIFIER, amplifier_inputs, 3, FS, output_node=4, title="demo").splitlines()
+
+    assert "QQ1 out n3 n5 QX" in lines
+    assert lines[3].startswith("VVcc Vcc_src 0 PWL(0 0 2.08333333e-05 9 ")
 
 
 @pytest.mark.parametrize("name", EVERY_DECK)

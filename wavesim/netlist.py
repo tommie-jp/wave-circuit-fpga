@@ -199,6 +199,24 @@ CE_AMPLIFIER: Netlist = (
     Part("C2", "C", 6, 0, 2.2e-6),
 )
 
+# docs/13, stage 6: one transistor, wired the two ways the memo proposes. Two sources:
+# the input behind 10 kOhm and the 9 V supply.
+# Emitter follower: the output is the emitter (node 3), which follows the base.
+EMITTER_FOLLOWER: Netlist = (
+    Part("Vin", "V", 1, 0, 10e3),
+    Part("Vcc", "V", 2, 0, 1.0),
+    Transistor("Q1", collector=2, base=1, emitter=3, model=SC1815_GR),
+    Part("Re", "R", 3, 0, 1e3),
+)
+
+# Common emitter: the output is the collector (node 3). A 2 V input saturates the transistor.
+COMMON_EMITTER: Netlist = (
+    Part("Vin", "V", 1, 0, 10e3),
+    Part("Vcc", "V", 2, 0, 1.0),
+    Part("Rc", "R", 2, 3, 4.7e3),
+    Transistor("Q1", collector=3, base=1, emitter=0, model=SC1815_GR),
+)
+
 # Figure 22: medium-wave AM superheterodyne tuned to NHK Radio 1 Tokyo (594 kHz).
 # Three sources: the antenna, the local oscillator (1049 kHz) and the 9 V supply.
 # Q1 mixes (antenna and oscillator both on its base), the IF tank (455 kHz) on its

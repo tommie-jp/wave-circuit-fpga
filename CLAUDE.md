@@ -56,7 +56,7 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 621 件、約 170 秒 (4 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 632 件、約 175 秒 (4 割は中波 AM ラジオ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
@@ -67,6 +67,7 @@ uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は p
 .venv/bin/python -m experiments.fixture_response  # docs/13 のグラフの ○ の値 (docs/13-response-*.csv) を書く
 .venv/bin/python -m experiments.crystal_radio_scope  # docs/13 のオシロの図の波形 (docs/13-crystal-radio*.csv) を書く
 .venv/bin/python -m experiments.crystal_radio_graphs # docs/13 のゲルマラジオのスペクトルと特性の値を書く (約 1 分)
+.venv/bin/python -m experiments.transistor_graphs  # docs/13 のトランジスタ 1 個の入出力のグラフの値を書く
 .venv/bin/python -m experiments.tick_count        # 必要な tick の数
 .venv/bin/python -m experiments.fixed_point       # 固定小数点の精度
 .venv/bin/python -m experiments.convergence_theory  # 収束の理論を数値で確かめる

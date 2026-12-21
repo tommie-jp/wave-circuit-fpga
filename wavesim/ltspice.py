@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
 
+from .bjt import BjtModel
 from .diode import DiodeModel
 from .float_sim import InputSignal
 from .netlist import Netlist, Part, transistors, two_pin_parts, validate
@@ -16,6 +18,7 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "ltspice"
 DEFAULT_MAX_STEP_S = 1e-6  # fine enough for audio circuits (docs/13)
 OUTPUT_NAME = "out"  # the saved trace is V(out)
 DIODE_MODEL_NAME = "DX"
+TRANSISTOR_MODEL_NAME = "QX"
 _LTSPICE_DEFAULT_TEMPERATURE_C = 27.0
 
 
@@ -30,12 +33,13 @@ def deck(
     diode: DiodeModel | None = None,
     expressions: Mapping[str, str] | None = None,
 ) -> str:
-    """A transient deck of ``net`` (R, C, L, diodes and sources) for ``sample_count`` samples.
+    """A transient deck of ``net`` for the first ``sample_count`` samples.
 
     The rules every deck follows, so that LTspice and the simulators see the same thing:
     every source gets the samples of the input joined by straight lines (PWL), starting
     from sample 0; inductors have no series resistance; diodes are the bare Shockley
-    equation of ``diode`` (no series resistance, no capacitance); LTspice may not thin
+    equation of ``diode`` (no series resistance, no capacitance); transistors are the
+    DC part of Gummel-Poon with the parameters of their ``BjtModel``; LTspice may not thin
     the waveform (plotwinsize=0) and may not step further than ``max_step_s``.
 
     ``expressions`` gives a source its voltage as an LTspice expression of ``time``
@@ -45,8 +49,9 @@ def deck(
     """
     validate(net)
     parts = two_pin_parts(net)
-    if transistors(net):
-        raise ValueError("the deck writer handles R, C, L, D and V only")
+    models = {q.model for q in transistors(net)}
+    if len(models) > 1:
+        raise ValueError("the deck writer handles one transistor model per circuit")
     if sample_count < 2:
         raise ValueError("sample_count must be 2 or more")
     sources = [part for part in parts if part.kind == "V"]
@@ -65,10 +70,37 @@ def deck(
             expressions.get(part.name),
         )
     stop_s = (sample_count - 1) / sample_rate_hz
+    for q in transistors(net):
+        pins = " ".join(_node_name(pin, output_node) for pin in (q.collector, q.base, q.emitter))
+        lines.append(f"Q{q.name} {pins} {TRANSISTOR_MODEL_NAME}")
+    for model in models:
+        lines += _transistor_model_lines(model)
     if any(part.kind == "D" for part in parts):
         lines += _diode_model_lines(diode if diode is not None else DiodeModel())
     lines += [".options plotwinsize=0", f".tran 0 {stop_s:.9g} 0 {max_step_s:.9g}", ".end"]
     return "\n".join(lines) + "\n"
+
+
+def _node_name(number: int, output_node: int) -> str:
+    if number == 0:
+        return "0"
+    return OUTPUT_NAME if number == output_node else f"n{number}"
+
+
+def _transistor_model_lines(model: BjtModel) -> list[str]:
+    values = [
+        f"Is={model.saturation_current:.9g}",
+        f"Bf={model.forward_beta:.9g}",
+        f"Br={model.reverse_beta:.9g}",
+    ]
+    if math.isfinite(model.forward_early_v):
+        values.append(f"Vaf={model.forward_early_v:.9g}")
+    if math.isfinite(model.forward_knee_current):
+        values.append(f"Ikf={model.forward_knee_current:.9g}")
+    lines = [f".model {TRANSISTOR_MODEL_NAME} NPN({' '.join(values)})"]
+    if model.temperature_c != _LTSPICE_DEFAULT_TEMPERATURE_C:
+        lines.append(f".temp {model.temperature_c:.9g}")
+    return lines
 
 
 def _diode_model_lines(model: DiodeModel) -> list[str]:
@@ -96,12 +128,7 @@ def _part_lines(
     output_node: int,
     expression: str | None = None,
 ) -> list[str]:
-    def node(number: int) -> str:
-        if number == 0:
-            return "0"
-        return OUTPUT_NAME if number == output_node else f"n{number}"
-
-    pos, neg = node(part.pos), node(part.neg)
+    pos, neg = _node_name(part.pos, output_node), _node_name(part.neg, output_node)
     if part.kind == "V":  # an ideal source behind its series resistance
         inner = f"{part.name}_src"
         resistor = f"R{part.name} {inner} {pos} {part.value:.9g}"

@@ -60,6 +60,17 @@ def schmitt_inputs(n: int) -> tuple[float, float]:
     return triangle, SUPPLY_V * unit_step(n)
 
 
+TRANSISTOR_PEAK_V = 2.0
+TRANSISTOR_RISE_S = 2.5e-3
+
+
+def transistor_inputs(n: int) -> tuple[float, float]:
+    """(input, supply): a triangle from 0 V up to 2 V and back in 5 ms, and the 9 V supply."""
+    t = n / DEFAULT_SAMPLE_RATE_HZ
+    triangle = TRANSISTOR_PEAK_V * max(0.0, 1.0 - abs(t / TRANSISTOR_RISE_S - 1.0))
+    return triangle, SUPPLY_V * unit_step(n)
+
+
 STATION_HZ = 594e3  # NHK Radio 1 Tokyo (JOAK)
 INTERMEDIATE_HZ = 455e3
 OSCILLATOR_HZ = STATION_HZ + INTERMEDIATE_HZ

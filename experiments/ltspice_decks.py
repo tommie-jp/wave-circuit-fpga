@@ -16,8 +16,21 @@ from pathlib import Path
 from wavesim.fixture import Fixture, diode, in_series, part, series_fixture, shunt_fixture
 from wavesim.float_sim import InputSignal
 from wavesim.ltspice import DEFAULT_MAX_STEP_S, deck
-from wavesim.netlist import CRYSTAL_RADIO, DEFAULT_SAMPLE_RATE_HZ, SUPERHET_SAMPLE_RATE_HZ, Netlist
-from wavesim.signals import CRYSTAL_RADIO_EXPRESSION, crystal_radio_input, sine, step
+from wavesim.netlist import (
+    COMMON_EMITTER,
+    CRYSTAL_RADIO,
+    DEFAULT_SAMPLE_RATE_HZ,
+    EMITTER_FOLLOWER,
+    SUPERHET_SAMPLE_RATE_HZ,
+    Netlist,
+)
+from wavesim.signals import (
+    CRYSTAL_RADIO_EXPRESSION,
+    crystal_radio_input,
+    sine,
+    step,
+    transistor_inputs,
+)
 
 SPICE_DIR = Path(__file__).resolve().parent.parent / "spice"
 
@@ -106,7 +119,28 @@ CRYSTAL_RADIO_CASE = DeckCase(
     expressions={"Vant": CRYSTAL_RADIO_EXPRESSION},
     grid_s=12.5e-9,
 )
-ALL_CASES = (*CASES, CRYSTAL_RADIO_CASE)
+
+# One transistor (docs/13, stage 6): the input is a 0 -> 2 V -> 0 triangle in 5 ms.
+_TRIANGLE = "input 0 -> 2 V -> 0 in 5 ms behind 10 kohm, 9 V supply"
+TRANSISTOR_CASES = (
+    DeckCase(
+        "q-emitter-follower",
+        f"one 2SC1815, emitter follower with 1 kohm: {_TRIANGLE}",
+        EMITTER_FOLLOWER,
+        transistor_inputs,
+        241,
+        3,
+    ),
+    DeckCase(
+        "q-common-emitter",
+        f"one 2SC1815, common emitter with 4.7 kohm: {_TRIANGLE}",
+        COMMON_EMITTER,
+        transistor_inputs,
+        241,
+        3,
+    ),
+)
+ALL_CASES = (*CASES, CRYSTAL_RADIO_CASE, *TRANSISTOR_CASES)
 
 
 def deck_of(case: DeckCase) -> str:
