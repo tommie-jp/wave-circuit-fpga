@@ -45,9 +45,9 @@ DUTS = {
     "series R": ("series", "R", 50.0, INPUT_V / 3.0, 25),
     "shunt R": ("shunt", "R", 50.0, INPUT_V / 3.0, 2),
     "series C": ("series", "C", 1.59e-6, 0.0, 131),
-    "shunt C": ("shunt", "C", 6.37e-6, INPUT_V / 2.0, 2),
-    "series L": ("series", "L", 15.9e-3, INPUT_V / 2.0, 6),
-    "shunt L": ("shunt", "L", 3.98e-3, 0.0, 2),
+    "shunt C": ("shunt", "C", 6.37e-6, INPUT_V / 2.0, 3),
+    "series L": ("series", "L", 15.9e-3, INPUT_V / 2.0, 7),
+    "shunt L": ("shunt", "L", 3.98e-3, 0.0, 3),
 }
 REACTIVE = [name for name, dut in DUTS.items() if dut[1] in "CL"]
 
@@ -181,9 +181,7 @@ def test_ticks_for_24_bits(name):
 @pytest.mark.parametrize("name", DUTS)
 def test_wave_simulator_matches_mna_once_the_waves_settle(name, signal):
     fixture = _fixture(name)
-    # ticks_needed watches the node voltages; the state a C or L carries to the next
-    # sample settles one tick later (see the test below). 3 to 222 ticks.
-    ticks = ticks_needed(fixture.net).for_1e12 + 1
+    ticks = ticks_needed(fixture.net).for_1e12  # 2 to 221
 
     wave = simulate(
         fixture.net, signal, STEP_SAMPLES, ticks=ticks, observe_node=fixture.output_node
@@ -195,7 +193,10 @@ def test_wave_simulator_matches_mna_once_the_waves_settle(name, signal):
 
 @pytest.mark.parametrize("name", ("shunt C", "shunt L"))
 def test_shunt_parts_need_3_ticks_although_the_node_settles_in_2(name):
-    """After 2 ticks the node voltage is right but the state of the part is not yet."""
+    """After 2 ticks the node voltage is right but the state of the part is not yet.
+
+    ticks_needed counts the state too, so it says 3.
+    """
     fixture = _fixture(name)
     args = (fixture.net, step(INPUT_V), STEP_SAMPLES)
     mna = simulate_mna(*args, fixture.output_node)

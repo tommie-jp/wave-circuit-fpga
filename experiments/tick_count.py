@@ -19,7 +19,7 @@ def divider(upper: float, lower: float) -> Netlist:
 
 
 def report(label: str, net: Netlist, **options: float) -> None:
-    count = ticks_needed(net, **options)
+    count = ticks_needed(net, include_states=False, **options)  # as docs/04 counts
     print(
         f"{label:28s} parts {len(net):3d}   rate {count.rate_per_tick:6.4f}"
         f"   ticks: 1e-4 {count.for_1e4:6d}   24 bit {count.for_24_bits:6d}"

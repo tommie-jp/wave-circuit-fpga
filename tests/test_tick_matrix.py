@@ -75,7 +75,7 @@ def test_worst_case_ticks_are_close_above_the_measured_ticks(net, expected):
 
     assert worst == pytest.approx(expected, rel=0.03, abs=1)
     # the measured count starts from one random state, so it may exceed the bound by a tick or two
-    assert ticks_needed(net).for_24_bits <= worst + 2
+    assert ticks_needed(net, include_states=False).for_24_bits <= worst + 2
 
 
 def test_tick_matrix_rejects_nonlinear_parts():

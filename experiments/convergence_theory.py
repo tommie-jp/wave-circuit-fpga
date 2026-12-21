@@ -36,7 +36,7 @@ def main() -> None:
         for scale in (0.1, 0.5, 2.0):
             network = WaveNetwork(net, link_scale=scale)
             spectrum = tick_spectrum(network)
-            measured = ticks_needed(net, link_scale=scale)
+            measured = ticks_needed(net, include_states=False, link_scale=scale)  # as the bound
             print(
                 f"{label:19s} scale {scale:3.1f}   gain {spectrum.power_gain:.12f}"
                 f"   hidden {spectrum.hidden_modes} (parts - nets"

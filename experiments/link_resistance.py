@@ -30,10 +30,14 @@ CIRCUITS: tuple[tuple[str, Netlist], ...] = (
 def main() -> None:
     print("ticks for 24 bit; adapted links with the root at the source or at the far end")
     for label, net in CIRCUITS:
-        fixed = ticks_needed(net).for_24_bits
-        at_source = ticks_needed(net, link_ohm=adapted_links(net, 1)).for_24_bits
+        fixed = ticks_needed(net, include_states=False).for_24_bits
+        at_source = ticks_needed(
+            net, include_states=False, link_ohm=adapted_links(net, 1)
+        ).for_24_bits
         far_node = node_count(net)
-        at_far_end = ticks_needed(net, link_ohm=adapted_links(net, far_node)).for_24_bits
+        at_far_end = ticks_needed(
+            net, include_states=False, link_ohm=adapted_links(net, far_node)
+        ).for_24_bits
         print(
             f"{label:19s} parts {len(net):3d}   port / 2: {fixed:6d}"
             f"   adapted, root at source: {at_source:4d}   root at node {far_node}: {at_far_end:4d}"
