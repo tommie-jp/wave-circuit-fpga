@@ -2,7 +2,7 @@
 
 English translation of [13-部品1個から中波ラジオまでのテストの方針.md](13-部品1個から中波ラジオまでのテストの方針.md). The Japanese note is the original.
 
-Written: 2026-12-20
+Written: 2026-12-20 (proposed fixes for the series capacitor and the inductor added on 2026-12-21)
 
 A note on the plan for checking the circuit engine on the FPGA (Tang Nano 20K): which circuits to start from, and what to compare them with.
 The medium-wave AM radio is not put on the board first. The tests start from a single part and grow in stages.
@@ -34,7 +34,9 @@ Where the note says "proposal", "estimate" or "open", the point is not decided o
   Its sample rate is also fixed at 48 kHz, and it takes one input.
 - **Even with one part, a series capacitor is not settled at 32 ticks (measured).** With the corner at 1 kHz it needs 131 ticks for 24-bit accuracy.
   The count grows as more parts are put in series. Shunt arrangements settled in 2 ticks however many parts there were.
+  The proposed fix is a larger line resistance only for capacitors with no pin on ground ("Proposed fixes for the series capacitor and the inductor" below; 131 → 35 ticks in the floating-point model).
 - **Some inductor cases exceed the 24-bit word with a 1 V input (measured).** The test inputs are chosen after the integer model has shown that they fit the word.
+  Only the state of the inductor is large, so the proposed fix is to widen the word of the state register only (same section).
 - **Changing Z0 does not change one bit of the integer model's answer if the part values are changed in the same ratio (measured).**
   Adding more Z0 values to the R, C and L tests checks nothing new. Z0 matters for diodes and transistors, and when comparing with real parts.
 - **The amplitude and phase of a sine can be compared with the theoretical formula from 20 Hz to 16 kHz, once the frequency shift of the trapezoidal rule is put into the formula (measured).**
@@ -52,8 +54,8 @@ Where the note says "proposal", "estimate" or "open", the point is not decided o
 | Which Z0 values to prepare besides 50 Ω (600 Ω, 1 kΩ, a high value of 10 kΩ or more, a low value such as 8 Ω) | Open |
 | The frequency points to test (the proposal in "Frequencies to test" below) | Open |
 | Tolerances (LTspice against the floating-point model, the floating-point model against the integer model) | Open |
-| The number of ticks for each circuit. Whether to run series arrangements with more than 32 ticks, or to change how the line resistance is chosen | Open |
-| What the FPGA does when a value exceeds the word (wrap around or saturate) | Open |
+| The number of ticks for each circuit. Whether to run series arrangements with more than 32 ticks, or to change how the line resistance is chosen | Open. Proposals in "Proposed fixes for the series capacitor and the inductor" |
+| What the FPGA does when a value exceeds the word (wrap around or saturate). Whether to widen the word of the state | Open. Proposals in the same section |
 | Tests to add beyond the single-part ones ("Candidate tests to add" below) | Open |
 | How to connect a transistor to the virtual VNA | Open |
 | The values of the parasitic elements (such as 0.5 pF across a resistor) | Open. Placeholder numbers |
@@ -242,7 +244,7 @@ The inputs are a 0.5 V step and a 1 kHz, 0.5 V sine (a table of 48 integers).
   The integer model, however, is fixed at "line resistance = half the port resistance" (so that a part computes with a 2-bit shift).
   Using line resistances chosen from the shape needs a multiplication in the part's computation ([note 06](06-concerns-and-improvements.en.md)).
 - Running 256 ticks at 48 kHz takes 12.3 M ticks per second (arithmetic). That is inside the estimate for the Tang Nano 20K (25 to 75 M ticks per second, note 08), but the estimate has not been checked on a board.
-- Whether to raise the number of ticks or to put the line-resistance rule into the integer model is open.
+- Whether to raise the number of ticks or to put the line-resistance rule into the integer model is open. The proposals are listed in "Proposed fixes for the series capacitor and the inductor" below.
 
 ### An inductor uses up the word
 
@@ -413,6 +415,92 @@ This plan covers the first row. The second row is separate work that needs real 
   - Run in real time only the part after the detector, which needs only audio speed.
 - Whichever is chosen, stage 4 (the integer computation of diodes and transistors) and stage 5 (steps other than 48 kHz) are needed first.
 
+## Proposed fixes for the series capacitor and the inductor
+
+Added on 2026-12-21. This section lists proposals for fixing the two problems found in stage 1. **All are proposals. None is in the integer model or on an FPGA.**
+The numbers come from running the floating-point model on the spot (Z0 = 50 Ω, 1 kHz corner, 1 V input; the difference from the reference calculation is the largest over 600 samples).
+
+### A series capacitor is not settled at 32 ticks
+
+**The cause is that the line resistances do not match.** The line resistance of every part is fixed at "half the port resistance".
+The port resistance of a series C with a 1 kHz corner (1.59 µF) is 6.5 Ω, far smaller than the 50 Ω on both sides. The error wave goes back and forth across C and shrinks only to 0.88 times per tick.
+It is the same slowness of a series capacitor that appears in "Circuits that did not improve" in [note 11](11-fewer-ticks-with-per-part-rules.en.md).
+
+| Proposal | Ticks for 24-bit accuracy | Difference at 32 ticks (step) | Difference at 64 ticks (step) | Computation in the part |
+| --- | --- | --- | --- | --- |
+| As it is now | 131 | 10.4 mV | 0.20 mV | A 2-bit shift |
+| A. Only for capacitors with no pin on ground, make the line resistance 3.5 times the port resistance | 35 | 0.0001 mV | 0 | Shifts and additions (no multiplier) |
+| A'. The same with 7.5 times | 28 | 0 | 0 | Same as above |
+| B. Raise the number of ticks (the computation stays) | 131 | 10.4 mV | 0.20 mV (0.0001 mV at 128 ticks) | As it is now |
+| C. Choose the line resistance from the shape of the circuit (`adapted_links` of note 07) | 2 | 0 | 0 | Needs multipliers |
+| The constants of note 11 (`TUNED_PART_RULES`) | Not measured | 10.4 mV (no change) | 0.20 mV (no change) | As in note 11 |
+
+**A is the recommended one.** B covers what remains.
+
+- **In A, a part decides from its own pins alone.** "No pin on ground" means that neither of the two pins is connected to ground. A part knows whether its own pin is on ground.
+  It does not look at the whole circuit, so it stays inside the rule of note 11 (a part decides from the information on its own pins).
+  The other rule of note 11 (every part of the same kind uses the same constants in every circuit) is kept by splitting capacitors into two kinds, "to ground" and "no pin on ground".
+- **A is not applied to capacitors to ground.** Making the line resistance of a shunt C (to ground) 3.5 times took it from 2 ticks to 50 ticks (measured).
+  This is the same thing as in note 11, where setting the line resistance of every C and L equal to its port resistance made some circuits faster and others slower.
+- **The computation of A needs only shifts and additions (the formulas were checked against one tick of the floating-point model).** With the line resistance at `m` times the port resistance,
+  the factor of the amount a part adds to and subtracts from the waves is `m / (1 + 2m)`, and the factor when the state advances is `(1 − 2m) / (1 + 2m)`.
+
+| m (line resistance ÷ port resistance) | Wave factor | State factor | Computation |
+| --- | --- | --- | --- |
+| 0.5 (now) | 1/4 | 0 | A shift only |
+| 1.5 | 3/8 | −1/2 | Shifts and additions |
+| 3.5 | 7/16 | −3/4 | Shifts and additions |
+| 7.5 | 15/32 | −7/8 | Shifts and additions |
+
+- **Whether to use 3.5 or 7.5 is open.** With one series C, 7.5 is faster. In the common-emitter amplifier, 7.5 raised the difference at 64 ticks from 0.05 mV to 0.61 mV (3.5 leaves it unchanged).
+- Results of A on other circuits (floating-point model, difference from the reference calculation; a step for the virtual VNA circuits, the inputs of today's tests for the others):
+
+| Circuit | Capacitors with no pin on ground | As it is now (32 ticks) | 3.5 times (32 ticks) | 7.5 times (32 ticks) |
+| --- | --- | --- | --- | --- |
+| Two series C | 2 | 181 mV (needs 471 ticks) | 0.82 mV (needs 77 ticks) | 0.08 mV (needs 81 ticks) |
+| L and C in series, in the series arm | 1 | 8.7 mV (needs 244 ticks) | 0.008 mV (needs 55 ticks) | 0.009 mV (needs 59 ticks) |
+| Twin-T | 2 | 0.005 mV | 0.001 mV | 0 |
+| Voltage doubler | 1 | 39.7 mV | 0.10 mV | 0.32 mV |
+| Common-emitter amplifier | 1 | 25.2 mV | 25.2 mV | 25.2 mV |
+| RC ladder with 3 sections, bridge circuit | 0 | No change | No change | No change |
+
+- The voltage doubler is a circuit that did not improve in note 11 (96 ticks); with A it shrank to 0.10 mV at 32 ticks.
+  The 25.2 mV of the common-emitter amplifier is the difference in the first sample, when the supply switches on ([tests/test_ltspice.py](../tests/test_ltspice.py)), and A does not change it.
+- **A does not fix everything.** It has no effect on a chain of series resistors (313 ticks with four), which has no C. Two series capacitors still leave 0.82 mV at 32 ticks, and 0.001 mV at 64 ticks. Those need B or C.
+- **B rebuilds nothing but has a limit.** 128 ticks at 48 kHz is 6.1 M ticks per second (arithmetic). That is inside the estimate for the Tang Nano 20K (25 to 75 M ticks per second, note 08),
+  but two series capacitors need 471 ticks, so chasing this with ticks alone has no end.
+- **C is the fastest but heavy.** The line resistance becomes an odd value such as 8.6 times the port resistance, and the part's computation needs multipliers. It works only for circuits without loops (note 07).
+  It decides by looking at the shape of the circuit, so it falls outside the rule of note 11. The factors could be computed before synthesis, but whether to treat it that way is not decided.
+- Only the 8 circuits above were tried. The numbers 3.5 and 7.5 were picked from few circuits. Whether other circuits get slower was not checked.
+
+### An inductor exceeds the 24-bit word
+
+**The cause is that only the state of the inductor is large.** The state is "voltage + port resistance × current", and the port resistance of an inductor (`2·L / T`) is large.
+The sizes for a 1 V step were measured in the floating-point model. The word (20 fraction bits) holds up to ±8 V.
+
+| Circuit (1 kHz corner) | State of the inductor | Waves on the inductor's pins | Other waves |
+| --- | --- | --- | --- |
+| Series L 15.9 mH | 15.3 V | 4.1 V | 0.5 V |
+| Shunt L 3.98 mH | 7.6 V | 1.9 V | 0.4 V |
+
+| Proposal | Range that fits | Difference from the reference calculation (series L, 32 ticks, step) | What it needs |
+| --- | --- | --- | --- |
+| As it is now (24-bit word, 20 fraction bits) | ±8 V (exceeded) | 19.6 µV (the value computed with 64 bits) | — |
+| A. Widen the word of the state register only (28 bits) | ±128 V for the state, ±8 V for the waves | 19.6 µV (the same answer as now) | The state register and its adders 4 bits wider |
+| B. Reduce the fraction bits to 19 | ±16 V | 22.1 µV | Nothing. 1 LSB becomes 1.9 µV |
+| B'. Reduce the fraction bits to 18 | ±32 V | 25.6 µV | Nothing. 1 LSB becomes 3.8 µV |
+| C. Use a smaller input, test circuits with a higher corner | ±8 V as now | — | Nothing. This avoids the problem and does not fix it |
+
+**A is the recommended one.** B stays as a way out that is available at once.
+
+- **With A the multipliers are expected to stay as they are.** The state passes only through additions, subtractions and shifts inside the part (read from `_tick`). Only the waves pass through the multipliers of the nets, and the waves fit in ±8 V.
+  The integer model computes with 64 bits, so the answer does not change by one bit. What changes is that the check for exceeding the word is split between waves and states (not started).
+- **A has a limit too.** The waves on the inductor's pins are about a quarter of the state. Once the corner is lowered until the state passes about 30 V, the waves exceed ±8 V as well. From there B is needed.
+- **B is the same as using a smaller input.** In circuits of R, C and L, dropping one fraction bit and halving the input are the same computation. With 19 bits there is little margin over 15.3 V.
+- **Making the line resistance of the inductor smaller was dropped.** At one sixth of the port resistance, the waves on the pins fall from 4.1 V to 1.5 V, but the state stays at 15.3 V and the ticks rise from 6 to 21 (measured).
+- **Whichever proposal is taken, a flag that reports an overflow is needed.** A flag that stays set once it is raised is added to the registers read over JTAG (the same form as "a sample has finished late" in STATUS of note 12; proposal).
+  Whether the value wraps or saturates on overflow is decided too, and the same behaviour goes into the integer model.
+
 ## What was tried for this note and what was not
 
 Tried (the reference models were run on the spot, with Python 3.13 and numpy 2.5):
@@ -422,6 +510,7 @@ Tried (the reference models were run on the spot, with Python 3.13 and numpy 2.5
 - S21 at 11 sine points (shunt C, series L), a series C at 3 points, S11.
 - One diode and one transistor (floating-point model). A resistor with a parasitic capacitance added (20 MHz step).
 - The 14 LTspice netlists in the repository today (the kind of analysis, the step, how they start, how the input is given) and the tolerances of the tests were read.
+- The proposed fixes: the ticks and differences with changed line resistances of capacitors (8 circuits), the constants of note 11, the sizes of the waves and the state of an inductor, and the integer model with other fraction bits.
 
 Not tried:
 
@@ -430,11 +519,12 @@ Not tried:
 - The S11 of the shunt arrangement, the L, T and π sections, extreme values, and measuring the five existing linear circuits in the virtual VNA way.
 - The integer computation with line resistances chosen from the shape. It was run in the floating-point model only.
 - What the tolerances should be.
+- Putting the proposed fixes into the integer model. Neither the integer computation of a capacitor with a changed line resistance nor a wider word for the state alone has been written.
 
 ## What to do next (proposal)
 
 1. Put a function that builds the virtual VNA fixture, and the expected values of stages 0 to 3 (the S21 formulas, the frequency shift), into the tests of the reference models. They run without an FPGA.
-2. Decide what to do about the number of ticks of the series arrangements (raise the ticks, or put the computation with line resistances chosen from the shape into the integer model).
+2. Decide what to do about the number of ticks of the series arrangements and the word of the inductor ("Proposed fixes for the series capacitor and the inductor"). Put the chosen proposal into the integer model and check that the circuits of today's tests do not get slower.
 3. Write the LTspice netlists of stages 0 to 3 and keep the transient results for a step and for a sine as files.
 4. Fix the input generator (a step, and a sine made from the 4800-entry table) as tables of integers. Check in the integer model that the values fit the word.
 5. Once the tool that makes Verilog from a netlist (note 10) and the JTAG port (note 12) exist, put the circuits on the FPGA in order, starting from the through of stage 0.
@@ -447,4 +537,5 @@ Not tried:
 - [07-convergence-feedback-and-line-resistance.en.md](07-convergence-feedback-and-line-resistance.en.md) — choosing the line resistance from the shape of the circuit
 - [08-only-the-stages-after-the-if-on-an-fpga.en.md](08-only-the-stages-after-the-if-on-an-fpga.en.md) — the speed the medium-wave AM radio needs, the frequency shift of the trapezoidal rule and its correction
 - [10-fpga-with-rewritable-circuits.en.md](10-fpga-with-rewritable-circuits.en.md) — how to build the FPGA, and what to do next
+- [11-fewer-ticks-with-per-part-rules.en.md](11-fewer-ticks-with-per-part-rules.en.md) — constants that a part decides from the information on its own pins. Why a series capacitor is slow
 - [12-checking-real-time-operation-over-jtag.en.md](12-checking-real-time-operation-over-jtag.en.md) — comparing the FPGA with the integer model over JTAG, the real-time criteria
