@@ -90,3 +90,13 @@ def radio_inputs(station_hz: float, tone_hz: float) -> Callable[[int], tuple[flo
 
 # NHK Radio 1 Tokyo with a 5 kHz tone. LTspice gets the same expressions (spice/superhet.cir).
 superhet_inputs = radio_inputs(STATION_HZ, STATION_TONE_HZ)
+
+
+def step(volts: float) -> Callable[[int], float]:
+    """unit_step scaled to ``volts``."""
+    return lambda n: volts * unit_step(n)
+
+
+def sine(freq_hz: float, volts: float, sample_rate_hz: float) -> Callable[[int], float]:
+    """A sine of ``volts`` peak that starts from 0 at sample 0."""
+    return lambda n: volts * math.sin(2.0 * math.pi * freq_hz * n / sample_rate_hz)

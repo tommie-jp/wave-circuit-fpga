@@ -31,7 +31,8 @@
   - `diode.py` `ltspice.py` `signals.py` — ダイオードの式、LTspice の波形の読み込み、入力信号
   - `tick_matrix.py` — 1 tick を行列にして、収束の理論を数値で確かめる。調べるためだけに使う
   - `links.py` — 輪の無い回路で、線の抵抗を回路の形から決める
-  - `measure.py` — 波形から発振の周波数と切り替わる入力電圧を読む
+  - `measure.py` — 波形から発振の周波数、切り替わる入力電圧、正弦波の振幅と位相を読む
+  - `fixture.py` — 仮想 VNA の治具 (部品 1 個を、同じ抵抗 Z0 の信号源と負荷の間に直列か並列に入れる) と、S21・S11 の式
 - `tests/` — メモの数字を再現するテスト
 - `experiments/` — メモの表を出力するスクリプト
 - `spice/` — LTspice に与えたネットリスト
@@ -51,7 +52,7 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 145 件、約 105 秒 (半分以上は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 278 件、約 110 秒 (半分以上は中波 AM ラジオ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
