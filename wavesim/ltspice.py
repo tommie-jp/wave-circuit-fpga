@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +28,7 @@ def deck(
     title: str,
     max_step_s: float = DEFAULT_MAX_STEP_S,
     diode: DiodeModel | None = None,
+    expressions: Mapping[str, str] | None = None,
 ) -> str:
     """A transient deck of ``net`` (R, C, L, diodes and sources) for ``sample_count`` samples.
 
@@ -35,6 +37,11 @@ def deck(
     from sample 0; inductors have no series resistance; diodes are the bare Shockley
     equation of ``diode`` (no series resistance, no capacitance); LTspice may not thin
     the waveform (plotwinsize=0) and may not step further than ``max_step_s``.
+
+    ``expressions`` gives a source its voltage as an LTspice expression of ``time``
+    instead of the samples (name of the part -> expression). Use it where the samples
+    are too coarse to stand for the input, as with a 594 kHz carrier at 20 MHz; the
+    caller keeps the expression and ``input_signal`` the same.
     """
     validate(net)
     parts = two_pin_parts(net)
@@ -44,10 +51,18 @@ def deck(
         raise ValueError("sample_count must be 2 or more")
     sources = [part for part in parts if part.kind == "V"]
     samples = [input_signal(n) for n in range(sample_count)]
+    expressions = dict(expressions or {})
+    unknown = set(expressions) - {part.name for part in sources}
+    if unknown:
+        raise ValueError(f"expressions for parts that are not sources: {sorted(unknown)}")
     lines = [f"* {title}"]
     for part in parts:
         lines += _part_lines(
-            part, _source_samples(samples, sources, part), sample_rate_hz, output_node
+            part,
+            _source_samples(samples, sources, part),
+            sample_rate_hz,
+            output_node,
+            expressions.get(part.name),
         )
     stop_s = (sample_count - 1) / sample_rate_hz
     if any(part.kind == "D" for part in parts):
@@ -75,7 +90,11 @@ def _source_samples(samples: list, sources: list[Part], part: Part) -> list[floa
 
 
 def _part_lines(
-    part: Part, volts: list[float], sample_rate_hz: float, output_node: int
+    part: Part,
+    volts: list[float],
+    sample_rate_hz: float,
+    output_node: int,
+    expression: str | None = None,
 ) -> list[str]:
     def node(number: int) -> str:
         if number == 0:
@@ -85,11 +104,11 @@ def _part_lines(
     pos, neg = node(part.pos), node(part.neg)
     if part.kind == "V":  # an ideal source behind its series resistance
         inner = f"{part.name}_src"
+        resistor = f"R{part.name} {inner} {pos} {part.value:.9g}"
+        if expression is not None:
+            return [f"B{part.name} {inner} {neg} V={expression}", resistor]
         points = " ".join(f"{n / sample_rate_hz:.9g} {v:.9g}" for n, v in enumerate(volts))
-        return [
-            f"V{part.name} {inner} {neg} PWL({points})",
-            f"R{part.name} {inner} {pos} {part.value:.9g}",
-        ]
+        return [f"V{part.name} {inner} {neg} PWL({points})", resistor]
     if part.kind == "D":
         return [f"D{part.name} {pos} {neg} {DIODE_MODEL_NAME}"]
     suffix = " Rser=0" if part.kind == "L" else ""

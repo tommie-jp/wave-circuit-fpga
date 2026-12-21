@@ -91,9 +91,20 @@ def radio_inputs(station_hz: float, tone_hz: float) -> Callable[[int], tuple[flo
 CRYSTAL_RADIO_V = 1.0  # carrier on the antenna of CRYSTAL_RADIO
 
 
+def crystal_radio_volts(time_s: float) -> float:
+    """NHK Radio 1 Tokyo at 1 V, 50 % modulated by a 5 kHz tone."""
+    return CRYSTAL_RADIO_V * am_signal(time_s, STATION_HZ, STATION_TONE_HZ)
+
+
 def crystal_radio_input(n: int) -> float:
-    """NHK Radio 1 Tokyo at 1 V, 50 % modulated by a 5 kHz tone, at SUPERHET_SAMPLE_RATE_HZ."""
-    return CRYSTAL_RADIO_V * am_signal(n / SUPERHET_SAMPLE_RATE_HZ, STATION_HZ, STATION_TONE_HZ)
+    """crystal_radio_volts at SUPERHET_SAMPLE_RATE_HZ."""
+    return crystal_radio_volts(n / SUPERHET_SAMPLE_RATE_HZ)
+
+
+# crystal_radio_volts as LTspice writes it (``time`` in seconds); a test evaluates both
+CRYSTAL_RADIO_EXPRESSION = (
+    f"{CRYSTAL_RADIO_V:g}*(1+0.5*sin(2*pi*{STATION_TONE_HZ:g}*time))*sin(2*pi*{STATION_HZ:g}*time)"
+)
 
 
 # NHK Radio 1 Tokyo with a 5 kHz tone. LTspice gets the same expressions (spice/superhet.cir).

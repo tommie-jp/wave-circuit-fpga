@@ -1,22 +1,23 @@
 """Write the LTspice decks of the virtual VNA cases to spice/.
 
-A few representative linear circuits of docs/13 (stages 1 and 3) and the single diodes
-of stage 4. experiments/ltspice_export.py runs LTspice on the decks and saves V(out)
-as data/ltspice/<name>.csv.
+A few representative linear circuits of docs/13 (stages 1 and 3), the single diodes
+of stage 4 and the crystal radio of stage 5. experiments/ltspice_export.py runs LTspice
+on the decks and saves V(out) as data/ltspice/<name>.csv.
 
 Run from the project root:  .venv/bin/python -m experiments.ltspice_decks
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from wavesim.fixture import Fixture, diode, in_series, part, series_fixture, shunt_fixture
 from wavesim.float_sim import InputSignal
 from wavesim.ltspice import DEFAULT_MAX_STEP_S, deck
-from wavesim.netlist import DEFAULT_SAMPLE_RATE_HZ, Netlist
-from wavesim.signals import sine, step
+from wavesim.netlist import CRYSTAL_RADIO, DEFAULT_SAMPLE_RATE_HZ, SUPERHET_SAMPLE_RATE_HZ, Netlist
+from wavesim.signals import CRYSTAL_RADIO_EXPRESSION, crystal_radio_input, sine, step
 
 SPICE_DIR = Path(__file__).resolve().parent.parent / "spice"
 
@@ -30,6 +31,9 @@ class DeckCase:
     samples: int
     node: int
     max_step_s: float = DEFAULT_MAX_STEP_S
+    sample_rate_hz: float = DEFAULT_SAMPLE_RATE_HZ
+    expressions: Mapping[str, str] = field(default_factory=dict)
+    grid_s: float | None = None  # save V(out) on this grid instead of at LTspice's own points
 
 
 def _case(name: str, title: str, fixture: Fixture, signal: InputSignal, samples: int) -> DeckCase:
@@ -87,21 +91,39 @@ CASES = (
     _diode_case("series", 1000.0, 0.5),  # the diode barely turns on: 20 mV comes out
 )
 
+# The crystal radio: 0.25 ms (the first crest and trough of the 5 kHz envelope) at 20 MHz.
+# LTspice gets the input as an expression, like spice/superhet.cir, and may step 2.5 ns at
+# most. Its output is saved every 12.5 ns, the step of a reference run at 80 MHz.
+CRYSTAL_RADIO_CASE = DeckCase(
+    "crystal-radio",
+    "crystal radio (docs/13, stage 5): tank, diode, RC load; 594 kHz at 1 V, 5 kHz tone",
+    CRYSTAL_RADIO,
+    crystal_radio_input,
+    5001,
+    2,
+    max_step_s=2.5e-9,
+    sample_rate_hz=SUPERHET_SAMPLE_RATE_HZ,
+    expressions={"Vant": CRYSTAL_RADIO_EXPRESSION},
+    grid_s=12.5e-9,
+)
+ALL_CASES = (*CASES, CRYSTAL_RADIO_CASE)
+
 
 def deck_of(case: DeckCase) -> str:
     return deck(
         case.net,
         case.signal,
         case.samples,
-        DEFAULT_SAMPLE_RATE_HZ,
+        case.sample_rate_hz,
         case.node,
         case.title,
         case.max_step_s,
+        expressions=case.expressions,
     )
 
 
 def main() -> None:
-    for case in CASES:
+    for case in ALL_CASES:
         path = SPICE_DIR / f"{case.name}.cir"
         path.write_text(deck_of(case))
         print(f"wrote {path.relative_to(SPICE_DIR.parent)}")

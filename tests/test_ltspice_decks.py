@@ -5,18 +5,32 @@ differs from it by the coarseness of the step. Halving the step must divide the
 difference by about 4; then the difference is the step, not an error of the netlist.
 """
 
+import math
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
-from experiments.ltspice_decks import CASES, SPICE_DIR, deck_of
+from experiments.ltspice_decks import ALL_CASES, CASES, CRYSTAL_RADIO_CASE, SPICE_DIR, deck_of
+from experiments.ltspice_export import _on_grid
+from wavesim.fixture import warped_hz
+from wavesim.float_sim import simulate
 from wavesim.ltspice import deck, sample_waveform
 from wavesim.netlist import CE_AMPLIFIER, DEFAULT_SAMPLE_RATE_HZ, DETECTOR, Part
 from wavesim.reference import simulate_mna
-from wavesim.signals import amplifier_inputs, oversampled, unit_step
+from wavesim.signals import (
+    CRYSTAL_RADIO_EXPRESSION,
+    STATION_HZ,
+    amplifier_inputs,
+    crystal_radio_volts,
+    oversampled,
+    unit_step,
+)
 
 FS = DEFAULT_SAMPLE_RATE_HZ
 FACTORS = (1, 2, 4)  # beyond 4 the 1 us step of LTspice itself shows (about 0.01 mV)
 BY_NAME = {case.name: case for case in CASES}
+EVERY_DECK = {case.name: case for case in ALL_CASES}
 LINEAR_NAMES = [name for name in BY_NAME if "-d-" not in name]
 
 # name: the largest |reference - LTspice| in mV at 48 kHz and at 192 kHz
@@ -63,9 +77,9 @@ def test_deck_rejects_parts_it_cannot_write_yet():
         deck(CE_AMPLIFIER, amplifier_inputs, 3, FS, output_node=4, title="demo")
 
 
-@pytest.mark.parametrize("name", BY_NAME)
+@pytest.mark.parametrize("name", EVERY_DECK)
 def test_committed_deck_is_what_the_script_writes(name):
-    assert (SPICE_DIR / f"{name}.cir").read_text() == deck_of(BY_NAME[name])
+    assert (SPICE_DIR / f"{name}.cir").read_text() == deck_of(EVERY_DECK[name])
 
 
 def _distance_mv(name: str, factor: int) -> float:
@@ -101,3 +115,76 @@ def test_every_source_gets_its_own_input_and_oversampling_keeps_them_apart():
     assert lines[3] == "VVb Vb_src 0 PWL(0 9 2.08333333e-05 9)"
     assert oversampled(two_inputs, 4)(6) == pytest.approx((0.15, 9.0))
     assert oversampled(unit_step, 4)(1) == pytest.approx(0.25)
+
+
+# --- The crystal radio (docs/13, stage 5) ---------------------------------------------
+
+RADIO = CRYSTAL_RADIO_CASE
+RADIO_SPAN_S = (RADIO.samples - 1) / RADIO.sample_rate_hz
+
+
+def _radio_signal(rate: float):
+    return lambda n: crystal_radio_volts(n / rate)
+
+
+def _radio_distance_mv(net, factor: int = 1) -> float:
+    """Largest |trapezoid reference - LTspice| over the 0.25 ms, at ``factor`` x 20 MHz."""
+    rate = RADIO.sample_rate_hz * factor
+    count = round(RADIO_SPAN_S * rate) + 1
+    reference = simulate_mna(net, _radio_signal(rate), count, RADIO.node, sample_rate_hz=rate)
+    return 1e3 * float(np.abs(reference - sample_waveform(RADIO.name, count, rate)).max())
+
+
+def test_the_expression_ltspice_gets_is_the_signal_the_simulators_get():
+    for time_s in (0.0, 1.3e-7, 49.9e-6, 0.2371e-3):
+        from_expression = eval(  # noqa: S307 - our own constant string
+            CRYSTAL_RADIO_EXPRESSION, {"sin": math.sin, "pi": math.pi, "time": time_s}
+        )
+        assert from_expression == pytest.approx(crystal_radio_volts(time_s), abs=1e-12)
+
+
+def test_deck_writes_an_expression_source_and_rejects_one_for_a_part_that_is_not_a_source():
+    lines = deck_of(RADIO).splitlines()
+
+    assert lines[1] == f"BVant Vant_src 0 V={CRYSTAL_RADIO_EXPRESSION}"
+    assert lines[-2] == ".tran 0 0.00025 0 2.5e-09"
+    with pytest.raises(ValueError, match="not sources"):
+        deck(RADIO.net, RADIO.signal, 3, FS, 2, "demo", expressions={"L1": "1"})
+
+
+def test_reading_on_a_grid_follows_straight_lines():
+    times, volts = _on_grid([0.0, 1.0, 4.0], [0.0, 2.0, 8.0], 2.0)
+
+    assert times == [0.0, 2.0, 4.0]
+    assert volts == pytest.approx([0.0, 4.0, 8.0])
+
+
+def test_crystal_radio_is_10_mv_from_ltspice_at_20_mhz_and_closes_in_with_the_step():
+    """1.1 % of the 0.95 V output; a quarter at every halving of the step."""
+    distances = [_radio_distance_mv(RADIO.net, factor) for factor in (1, 2, 4)]
+
+    assert distances == pytest.approx([10.47, 2.04, 0.47], rel=0.05)
+
+
+def test_wave_simulator_is_as_far_from_ltspice_as_the_reference():
+    signal = _radio_signal(RADIO.sample_rate_hz)
+
+    wave = simulate(
+        RADIO.net, signal, RADIO.samples, 32, RADIO.node, sample_rate_hz=RADIO.sample_rate_hz
+    )
+
+    ltspice = sample_waveform(RADIO.name, RADIO.samples, RADIO.sample_rate_hz)
+    assert ltspice.max() == pytest.approx(0.949, abs=0.002)
+    assert 1e3 * np.abs(wave - ltspice).max() == pytest.approx(10.47, rel=0.05)
+
+
+def test_prewarping_the_tank_brings_the_radio_within_3_mv():
+    """L1 and C1 scaled by 0.9971, so that the trapezoid's tank resonates at 594 kHz."""
+    scale = STATION_HZ / warped_hz(STATION_HZ, RADIO.sample_rate_hz)
+    prewarped = tuple(
+        replace(part, value=part.value * scale) if part.name in ("L1", "C1") else part
+        for part in RADIO.net
+    )
+
+    assert scale == pytest.approx(0.99710, abs=1e-5)
+    assert _radio_distance_mv(prewarped) == pytest.approx(2.95, rel=0.05)

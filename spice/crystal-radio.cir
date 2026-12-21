@@ -1,0 +1,12 @@
+* crystal radio (docs/13, stage 5): tank, diode, RC load; 594 kHz at 1 V, 5 kHz tone
+BVant Vant_src 0 V=1*(1+0.5*sin(2*pi*5000*time))*sin(2*pi*594000*time)
+RVant Vant_src n1 50
+LL1 n1 0 1e-06 Rser=0
+CC1 n1 0 7.18e-08
+DD1 n1 out DX
+CC9 out 0 4.7e-10
+RR10 out 0 100000
+.model DX D(Is=1e-09 N=1.8)
+.options plotwinsize=0
+.tran 0 0.00025 0 2.5e-09
+.end
