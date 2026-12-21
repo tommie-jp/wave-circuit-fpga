@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .float_sim import DEFAULT_DIODE_LINK_OHM, DEFAULT_LINK_SCALE
 from .netlist import (
     DEFAULT_SAMPLE_RATE_HZ,
     GROUND,
@@ -23,6 +24,33 @@ from .netlist import (
     two_pin_parts,
     validate,
 )
+
+
+def part_links(
+    net: Netlist,
+    sample_rate_hz: float = DEFAULT_SAMPLE_RATE_HZ,
+    ungrounded_capacitor_scale: float = DEFAULT_LINK_SCALE,
+) -> np.ndarray:
+    """Link resistance of every pin, from what each part knows about itself alone.
+
+    A part gets half of its port resistance on both pins and a diode gets 500 Ohm.
+    A capacitor with no pin on ground gets ``ungrounded_capacitor_scale`` times its
+    port resistance: between two nets a small capacitor link lets the error bounce
+    for many ticks, and 3.5 (docs/13, "fix A") cuts them to about a quarter.
+    The result is the ``link_ohm`` of ``WaveNetwork``.
+    """
+    validate(net)
+    if ungrounded_capacitor_scale <= 0.0:
+        raise ValueError("ungrounded_capacitor_scale must be positive")
+    dt = 1.0 / sample_rate_hz
+    links = []
+    for part in two_pin_parts(net):
+        scale = DEFAULT_LINK_SCALE
+        if part.kind == "C" and GROUND not in (part.pos, part.neg):
+            scale = ungrounded_capacitor_scale
+        link = DEFAULT_DIODE_LINK_OHM if part.kind == "D" else port_resistance(part, dt) * scale
+        links.append((link, link))
+    return np.array(links)
 
 
 def adapted_links(

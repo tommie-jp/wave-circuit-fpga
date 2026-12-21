@@ -11,7 +11,6 @@ from wavesim.netlist import (
     BRIDGE,
     CE_AMPLIFIER,
     DEFAULT_SAMPLE_RATE_HZ,
-    DETECTOR,
     RINGING_BRIDGE,
 )
 from wavesim.signals import sine_plus_step, unit_step
@@ -62,13 +61,8 @@ def test_nothing_accumulates_after_the_signal_stops():
     assert result.final_wave_magnitude <= 4  # LSB
 
 
-def test_rejects_diodes():
-    with pytest.raises(ValueError, match="linear parts only"):
-        simulate_fixed(DETECTOR, unit_step, 10, ticks=16, observe_node=2)
-
-
 def test_rejects_transistors():
-    with pytest.raises(ValueError, match="linear parts only"):
+    with pytest.raises(ValueError, match="does not handle transistors"):
         simulate_fixed(CE_AMPLIFIER, unit_step, 10, ticks=16, observe_node=4)
 
 

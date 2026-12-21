@@ -24,13 +24,13 @@
   - `netlist.py` — 部品とネットリスト、検証に使う回路
   - `float_sim.py` — 採用した構造の浮動小数点モデル (ダイオードとトランジスタを含む)。
     部品の種類ごとの係数 (`PartRule`、`TUNED_PART_RULES`) もここにある
-  - `fixed_sim.py` — 同じ構造のビット精度の整数モデル (線形の部品だけ)
+  - `fixed_sim.py` — 同じ構造のビット精度の整数モデル (R・C・L・電源・ダイオード。ダイオードは表を引く。トランジスタは未対応)
   - `reference.py` — SPICE 流の計算 (台形則 + 節点方程式 + ニュートン法)。答え合わせ専用
   - `convergence.py` — 必要な tick の数を測る
   - `bjt.py` — NPN トランジスタ (ガンメル・プーンの直流の部分) と 2SC1815-GR の値。3 本のピンの線に対して解く
   - `diode.py` `ltspice.py` `signals.py` — ダイオードの式、LTspice のネットリストの書き出しと波形の読み込み、入力信号
   - `tick_matrix.py` — 1 tick を行列にして、収束の理論を数値で確かめる。調べるためだけに使う
-  - `links.py` — 輪の無い回路で、線の抵抗を回路の形から決める
+  - `links.py` — 線の抵抗の決め方。部品が自分だけで決める既定の値 (`part_links`) と、輪の無い回路で回路の形から決める値 (`adapted_links`)
   - `measure.py` — 波形から発振の周波数、切り替わる入力電圧、正弦波の振幅と位相を読む
   - `fixture.py` — 仮想 VNA の治具 (R・C・L を直列と並列に組んだ DUT を、同じ抵抗 Z0 の信号源と負荷の間に直列か並列に入れる)、
     S21・S11 の式、正弦波の応答から S21・S11 を読む関数
@@ -55,7 +55,7 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 565 件、約 135 秒 (半分は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 601 件、約 160 秒 (4 割は中波 AM ラジオ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
