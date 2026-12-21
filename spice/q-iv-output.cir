@@ -1,0 +1,8 @@
+* 2SC1815-GR output characteristics: collector current against Vce at fixed Ib
+IIb 0 b 0
+VVce c 0 0
+QQ1 c b 0 QX
+.model QX NPN(Is=2.04e-15 Bf=300 Br=3.377 Vaf=100 Ikf=0.2)
+.options gmin=1e-15
+.dc VVce 0 10 0.05 IIb 2u 10u 2u
+.end

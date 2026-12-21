@@ -60,7 +60,7 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest pytest-xdist
-.venv/bin/python -m pytest                        # 670 件、約 230 秒 (3 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 677 件、約 230 秒 (3 割は中波 AM ラジオ)
 .venv/bin/python -m pytest -n auto --dist worksteal  # 並列に回す。4 コアで約 60 秒 (CI と同じ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
@@ -73,6 +73,7 @@ uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は p
 .venv/bin/python -m experiments.crystal_radio_scope  # docs/13 のオシロの図の波形 (docs/13-crystal-radio*.csv) を書く
 .venv/bin/python -m experiments.crystal_radio_graphs # docs/13 のゲルマラジオのスペクトルと特性の値を書く (約 1 分)
 .venv/bin/python -m experiments.transistor_graphs  # docs/13 のトランジスタ 1 個の入出力のグラフの値を書く
+.venv/bin/python -m experiments.transistor_iv      # docs/13 のトランジスタの特性 (出力特性・ガンメル・プロット・電流増幅率) の値と LTspice のデッキを書く
 .venv/bin/python -m experiments.common_emitter_ticks  # エミッタ接地で tick が多く要る原因 (約 1 分)
 .venv/bin/python -m experiments.fixed_transistor  # 整数のトランジスタと浮動小数点のモデル・参照の計算の差 (約 3 分)
 .venv/bin/python -m experiments.tick_count        # 必要な tick の数

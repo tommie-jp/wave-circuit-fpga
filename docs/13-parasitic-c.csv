@@ -1,0 +1,7 @@
+# the reference column of the table in docs/13 (stage 7, 1 Mohm with 0.5 pF), in dB
+周波数 (Hz),参照の計算 (dB)
+20000,-79.983
+100000,-79.593
+400000,-75.88
+1000000,-69.575
+4000000,-56.743

@@ -1,0 +1,11 @@
+# the |S21| column of the table in docs/13 (frequency warping), measured with the wave simulator, in dB
+周波数 (Hz),測った値 (dB)
+20,-0.002
+100,-0.043
+500,-0.97
+1000,-3.016
+2000,-7.029
+4000,-12.494
+8000,-18.966
+12000,-23.7
+16000,-28.459

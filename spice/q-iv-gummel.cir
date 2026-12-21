@@ -1,0 +1,8 @@
+* 2SC1815-GR Gummel plot: Ib and Ic against Vbe, Vce = 5 V
+VVbe b 0 0
+VVce c 0 5
+QQ1 c b 0 QX
+.model QX NPN(Is=2.04e-15 Bf=300 Br=3.377 Vaf=100 Ikf=0.2)
+.options gmin=1e-15
+.dc VVbe 0.4 0.85 0.005
+.end
