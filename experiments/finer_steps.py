@@ -9,33 +9,15 @@ Run from the project root:  .venv/bin/python -m experiments.finer_steps
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 import numpy as np
 
 from experiments.compare_ltspice import CASES, Case
-from wavesim.float_sim import InputSignal
 from wavesim.ltspice import sample_waveform
 from wavesim.netlist import DEFAULT_SAMPLE_RATE_HZ
 from wavesim.reference import simulate_mna
+from wavesim.signals import oversampled
 
 FACTORS = (1, 2, 4, 8)
-
-
-def finer(signal: InputSignal, factor: int) -> Callable[[int], float | tuple[float, ...]]:
-    """The input at ``factor`` times the rate: the 48 kHz samples joined by straight lines.
-
-    LTspice gets the same straight lines (PWL), so both see the same input.
-    """
-
-    def inputs(n: int) -> float | tuple[float, ...]:
-        k, part = divmod(n, factor)
-        here, after = signal(k), signal(k + 1)
-        if isinstance(here, float | int):
-            return here + (after - here) * part / factor
-        return tuple(a + (b - a) * part / factor for a, b in zip(here, after, strict=True))
-
-    return inputs
 
 
 def distances(case: Case) -> list[float]:
@@ -45,7 +27,7 @@ def distances(case: Case) -> list[float]:
         count = (case.samples - 1) * factor + 1
         reference = simulate_mna(
             case.net,
-            finer(case.signal, factor),
+            oversampled(case.signal, factor),
             count,
             observe_node=case.node,
             sample_rate_hz=rate,

@@ -100,3 +100,22 @@ def step(volts: float) -> Callable[[int], float]:
 def sine(freq_hz: float, volts: float, sample_rate_hz: float) -> Callable[[int], float]:
     """A sine of ``volts`` peak that starts from 0 at sample 0."""
     return lambda n: volts * math.sin(2.0 * math.pi * freq_hz * n / sample_rate_hz)
+
+
+def oversampled(
+    signal: Callable[[int], float | tuple[float, ...]], factor: int
+) -> Callable[[int], float | tuple[float, ...]]:
+    """``signal`` at ``factor`` times the rate: its samples joined by straight lines.
+
+    LTspice gets the same straight lines (PWL), so both see the same input.
+    A signal with one value per source keeps one value per source.
+    """
+
+    def inputs(n: int) -> float | tuple[float, ...]:
+        k, part = divmod(n, factor)
+        here, after = signal(k), signal(k + 1)
+        if isinstance(here, float | int):
+            return here + (after - here) * part / factor
+        return tuple(a + (b - a) * part / factor for a, b in zip(here, after, strict=True))
+
+    return inputs
