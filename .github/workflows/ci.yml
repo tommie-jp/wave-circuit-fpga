@@ -1,4 +1,7 @@
-# Tests, Python lint and Markdown lint on every push and pull request.
+# Tests and Python lint on every push and pull request.
+# A change that only touches Markdown or the drawn figures skips this workflow:
+# no test reads them (the tests read the CSV files in docs/, which still trigger it).
+# The Markdown lint runs in markdown.yml on every change.
 # The figures in docs/out/ are not redrawn here: drawing them needs the TeX engine
 # of tommie-fence, and the SVGs are committed as they are.
 name: ci
@@ -6,7 +9,15 @@ name: ci
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/out/**"
+      - "docs/images/**"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/out/**"
+      - "docs/images/**"
 
 permissions:
   contents: read
@@ -23,16 +34,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install numpy pytest ruff
+      - run: pip install numpy pytest pytest-xdist ruff
       - run: ruff check .
       - run: ruff format --check .
-      - run: python -m pytest
-
-  markdown:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: npx --yes markdownlint-cli 'CLAUDE.md' 'README.md' 'README.ja.md' 'docs/*.md'
+      # One worker per core; worksteal keeps the slow radio tests from holding up a worker's queue.
+      - run: python -m pytest -n auto --dist worksteal

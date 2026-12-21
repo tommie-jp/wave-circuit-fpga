@@ -49,7 +49,9 @@
     `gen_social_preview.py` が英語と日本語の SVG と PNG を書く (headless Chrome で焼く)。
     収束の曲線は README の図2 と同じ値なので、図2 を直したらこちらも直す
 - `scripts/figures.py` — `docs/` のフェンス (回路図・グラフ・オシロスコープの画面) を SVG に描き、フェンスの 1 行目に名札のコメント、フェンスの直後に画像の行を書く
-- `.github/workflows/ci.yml` — テスト・ruff・Markdown の lint (Python 3.11 と 3.12)。図は描き直さない
+- `.github/workflows/ci.yml` — テストと ruff (Python 3.11 と 3.12)。テストはコアの数だけ並列に回す。
+  Markdown と図 (`docs/out/`・`docs/images/`) だけを直したときは回らない (テストが読むのは `docs/` の CSV だけ)。図は描き直さない
+- `.github/workflows/markdown.yml` — Markdown の lint。どの変更でも回る
 - `LICENSE` — MIT
 - `package.json` — 図を描く道具 (tommie-fence の circuit-fence・graph-fence・scope-fence)。`npm install` で入れる
 
@@ -57,8 +59,9 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install numpy pytest
+.venv/bin/pip install numpy pytest pytest-xdist
 .venv/bin/python -m pytest                        # 670 件、約 230 秒 (3 割は中波 AM ラジオ)
+.venv/bin/python -m pytest -n auto --dist worksteal  # 並列に回す。4 コアで約 60 秒 (CI と同じ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
