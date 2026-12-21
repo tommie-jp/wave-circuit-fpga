@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .diode import DiodeModel
 from .float_sim import InputSignal
 from .netlist import Netlist, Part, transistors, two_pin_parts, validate
 
@@ -13,6 +14,8 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "ltspice"
 
 DEFAULT_MAX_STEP_S = 1e-6  # fine enough for audio circuits (docs/13)
 OUTPUT_NAME = "out"  # the saved trace is V(out)
+DIODE_MODEL_NAME = "DX"
+_LTSPICE_DEFAULT_TEMPERATURE_C = 27.0
 
 
 def deck(
@@ -23,18 +26,20 @@ def deck(
     output_node: int,
     title: str,
     max_step_s: float = DEFAULT_MAX_STEP_S,
+    diode: DiodeModel | None = None,
 ) -> str:
-    """A transient deck of ``net`` (R, C, L and sources) for the first ``sample_count`` samples.
+    """A transient deck of ``net`` (R, C, L, diodes and sources) for ``sample_count`` samples.
 
     The rules every deck follows, so that LTspice and the simulators see the same thing:
     every source gets the samples of the input joined by straight lines (PWL), starting
-    from sample 0; inductors have no series resistance; LTspice may not thin the
-    waveform (plotwinsize=0) and may not step further than ``max_step_s``.
+    from sample 0; inductors have no series resistance; diodes are the bare Shockley
+    equation of ``diode`` (no series resistance, no capacitance); LTspice may not thin
+    the waveform (plotwinsize=0) and may not step further than ``max_step_s``.
     """
     validate(net)
     parts = two_pin_parts(net)
-    if transistors(net) or any(part.kind not in "RCLV" for part in parts):
-        raise ValueError("the deck writer handles R, C, L and V only")
+    if transistors(net):
+        raise ValueError("the deck writer handles R, C, L, D and V only")
     if sample_count < 2:
         raise ValueError("sample_count must be 2 or more")
     sources = [part for part in parts if part.kind == "V"]
@@ -45,8 +50,19 @@ def deck(
             part, _source_samples(samples, sources, part), sample_rate_hz, output_node
         )
     stop_s = (sample_count - 1) / sample_rate_hz
+    if any(part.kind == "D" for part in parts):
+        lines += _diode_model_lines(diode if diode is not None else DiodeModel())
     lines += [".options plotwinsize=0", f".tran 0 {stop_s:.9g} 0 {max_step_s:.9g}", ".end"]
     return "\n".join(lines) + "\n"
+
+
+def _diode_model_lines(model: DiodeModel) -> list[str]:
+    lines = [
+        f".model {DIODE_MODEL_NAME} D(Is={model.saturation_current:.9g} N={model.emission:.9g})"
+    ]
+    if model.temperature_c != _LTSPICE_DEFAULT_TEMPERATURE_C:
+        lines.append(f".temp {model.temperature_c:.9g}")
+    return lines
 
 
 def _source_samples(samples: list, sources: list[Part], part: Part) -> list[float]:
@@ -74,6 +90,8 @@ def _part_lines(
             f"V{part.name} {inner} {neg} PWL({points})",
             f"R{part.name} {inner} {pos} {part.value:.9g}",
         ]
+    if part.kind == "D":
+        return [f"D{part.name} {pos} {neg} {DIODE_MODEL_NAME}"]
     suffix = " Rser=0" if part.kind == "L" else ""
     return [f"{part.kind}{part.name} {pos} {neg} {part.value:.9g}{suffix}"]
 

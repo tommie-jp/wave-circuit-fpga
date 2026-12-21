@@ -37,7 +37,8 @@
   - `ac_reference.py` — 線形の回路を周波数領域で解く計算 (複素数の節点方程式)。答え合わせ専用
 - `tests/` — メモの数字を再現するテスト
 - `experiments/` — メモの表を出力するスクリプト
-- `spice/` — LTspice に与えたネットリスト。`vna-*.cir` は `experiments.ltspice_decks` が書く (手で直さない。テストが突き合わせる)
+- `spice/` — LTspice に与えたネットリスト。`vna-*.cir` は `experiments.ltspice_decks` が書く (手で直さない。テストが突き合わせる)。
+  LTspice で回して `data/ltspice/` に波形を書く手順は `experiments/ltspice_export.py` (LTspice の MCP サーバーの上で動かす)
 - `data/ltspice/` — LTspice が出した波形 (CSV)。テストはこれと比べるので、LTspice が無くても回る
 - `docs/` — 検討メモ (`NN-タイトル.md`)。英語版は `NN-英語の題.en.md`
   - `docs/out/` — メモの回路図とグラフを描いた SVG。GitHub で図を見せるためにコミットする
@@ -54,11 +55,12 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 530 件、約 125 秒 (半分は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 562 件、約 135 秒 (半分は中波 AM ラジオ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
 .venv/bin/python -m experiments.ltspice_decks     # 仮想 VNA の代表の回路の LTspice のネットリストを spice/ に書く
+.venv/bin/python -m experiments.diode_table       # ダイオードの式を表に置き換えたときの出力の変わり方
 .venv/bin/python -m experiments.tick_count        # 必要な tick の数
 .venv/bin/python -m experiments.fixed_point       # 固定小数点の精度
 .venv/bin/python -m experiments.convergence_theory  # 収束の理論を数値で確かめる

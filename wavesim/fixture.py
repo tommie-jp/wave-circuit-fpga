@@ -8,7 +8,7 @@ Vs - Z0 - n1 - [DUT] - n2 -+             Vs - Z0 - n1 --------+
                           GND                     GND        GND
 output: n2                               output: n1
 
-The DUT is one R, C or L, or several of them joined in series and in parallel.
+The DUT is one R, C, L or diode, or several of them joined in series and in parallel.
 The formulas are those of the analog circuit. A simulator that uses the trapezoidal
 rule answers at frequency f what the analog circuit answers at ``warped_hz(f)``.
 """
@@ -28,6 +28,7 @@ from .netlist import DEFAULT_SAMPLE_RATE_HZ, Netlist, Part
 from .signals import sine
 
 LinearKind = Literal["R", "C", "L"]
+DutKind = Literal["R", "C", "L", "D"]
 Arrangement = Literal["through", "open", "series", "shunt"]
 
 DEFAULT_Z0_OHM = 50.0
@@ -39,10 +40,15 @@ _SERIES_OUTPUT_NODE = 2
 
 @dataclass(frozen=True)
 class Leaf:
-    """One resistor, capacitor or inductor."""
+    """One resistor, capacitor, inductor or diode.
 
-    kind: LinearKind
-    value: float
+    A diode has no value. Its anode is on the side of the source (series arrangement)
+    or on the signal line (shunt arrangement); ``reverse`` turns it around.
+    """
+
+    kind: DutKind
+    value: float = 0.0
+    reverse: bool = False
 
 
 @dataclass(frozen=True)
@@ -60,6 +66,10 @@ Dut = Leaf | Series | Parallel
 
 def part(kind: LinearKind, value: float) -> Leaf:
     return Leaf(kind, value)
+
+
+def diode(reverse: bool = False) -> Leaf:
+    return Leaf("D", reverse=reverse)
 
 
 def in_series(*items: Dut) -> Series:
@@ -91,7 +101,7 @@ class Fixture:
     input_node: int = _INPUT_NODE
 
     def formula(self, freq_hz: float) -> SParameters:
-        """S21 and S11 of the analog circuit at ``freq_hz`` (above 0)."""
+        """S21 and S11 of the analog circuit at ``freq_hz`` (above 0). Linear DUTs only."""
         if self.dut is None:
             return SParameters(1.0, 0.0) if self.arrangement == "through" else SParameters(0.0, 1.0)
         z = impedance(self.dut, freq_hz)
@@ -106,12 +116,14 @@ def _source(z0: float) -> Part:
     return Part("Vs", "V", _INPUT_NODE, 0, z0)
 
 
-_Placed = tuple[LinearKind, int, int, float]  # kind, pos, neg, value
+_Placed = tuple[DutKind, int, int, float]  # kind, pos, neg, value
 
 
 def _place(dut: Dut, pos: int, neg: int, free_node: int) -> tuple[tuple[_Placed, ...], int]:
     """The parts of ``dut`` between two nodes, and the next unused node number."""
     if isinstance(dut, Leaf):
+        if dut.reverse:
+            pos, neg = neg, pos
         return ((dut.kind, pos, neg, dut.value),), free_node
     placed: tuple[_Placed, ...] = ()
     if isinstance(dut, Parallel):
@@ -167,7 +179,7 @@ def shunt_fixture(dut: Dut, z0: float = DEFAULT_Z0_OHM) -> Fixture:
 
 
 def impedance(dut: Dut, freq_hz: float) -> complex:
-    """Impedance of ideal parts at a frequency above 0."""
+    """Impedance of ideal R, C and L at a frequency above 0."""
     if not freq_hz > 0.0:
         raise ValueError("freq_hz must be positive")
     if isinstance(dut, Series):
