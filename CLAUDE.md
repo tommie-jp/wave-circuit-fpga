@@ -24,8 +24,10 @@
   - `netlist.py` — 部品とネットリスト、検証に使う回路
   - `float_sim.py` — 採用した構造の浮動小数点モデル (ダイオードとトランジスタを含む)。
     部品の種類ごとの係数 (`PartRule`、`TUNED_PART_RULES`) もここにある
-  - `fixed_sim.py` — 同じ構造のビット精度の整数モデル (R・C・L・電源・ダイオード。ダイオードは表を引く。トランジスタは未対応)。
+  - `fixed_sim.py` — 同じ構造のビット精度の整数モデル (R・C・L・電源・ダイオード・トランジスタ。ダイオードは表を引く)。
     ネットの計算は、重みを掛けて足す形 (既定) と、基準のピンとの差に重みを掛ける形 (`net_form="difference"`) を選べる
+  - `fixed_bjt.py` — 整数モデルのトランジスタ。接合の電圧を持ち越し、1 tick の中でニュートン法を最大 16 回回す。
+    指数関数は 2 のべきの表、ステップは仮数 18 ビット、割り算は 1 ステップに 1 回
   - `reference.py` — SPICE 流の計算 (台形則 + 節点方程式 + ニュートン法)。答え合わせ専用
   - `convergence.py` — 必要な tick の数を測る
   - `bjt.py` — NPN トランジスタ (ガンメル・プーンの直流の部分) と 2SC1815-GR の値。3 本のピンの線に対して解く
@@ -56,7 +58,7 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest
-.venv/bin/python -m pytest                        # 636 件、約 180 秒 (4 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 670 件、約 230 秒 (3 割は中波 AM ラジオ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
@@ -69,6 +71,7 @@ uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は p
 .venv/bin/python -m experiments.crystal_radio_graphs # docs/13 のゲルマラジオのスペクトルと特性の値を書く (約 1 分)
 .venv/bin/python -m experiments.transistor_graphs  # docs/13 のトランジスタ 1 個の入出力のグラフの値を書く
 .venv/bin/python -m experiments.common_emitter_ticks  # エミッタ接地で tick が多く要る原因 (約 1 分)
+.venv/bin/python -m experiments.fixed_transistor  # 整数のトランジスタと浮動小数点のモデル・参照の計算の差 (約 3 分)
 .venv/bin/python -m experiments.tick_count        # 必要な tick の数
 .venv/bin/python -m experiments.fixed_point       # 固定小数点の精度
 .venv/bin/python -m experiments.convergence_theory  # 収束の理論を数値で確かめる

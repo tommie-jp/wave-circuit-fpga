@@ -1,22 +1,25 @@
-"""Bit-accurate integer model of the adopted structure (R, C, L, sources and diodes).
+"""Bit-accurate integer model of the adopted structure (R, C, L, sources, diodes, transistors).
 
 Waves and states are integers. A part uses only add / subtract and right shifts:
 its pin links are half of its port resistance, or (2**j - 0.5) times it for a
 capacitor with no pin on ground. A diode looks its answer up in a table, with one
-multiply for the straight line between two entries. A net uses one multiply per pin
-by a constant coefficient, then a right shift.
+multiply for the straight line between two entries. A transistor takes one Newton
+step per tick (:mod:`wavesim.fixed_bjt`). A net uses one multiply per pin by a constant
+coefficient, then a right shift.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Literal
 
 import numpy as np
 
 from .diode import DiodeModel
-from .float_sim import DEFAULT_DIODE_LINK_OHM, InputSignal, WaveNetwork
+from .fixed_bjt import MAX_NEWTON_STEPS, FixedTransistor, Junctions
+from .float_sim import DEFAULT_DIODE_LINK_OHM, InputSignal, WaveNetwork, source_voltages
 from .links import part_links
 from .netlist import DEFAULT_SAMPLE_RATE_HZ, GROUND, Netlist, node_count
 
@@ -87,6 +90,10 @@ class FixedResult:
     peak_magnitude: int  # largest |wave| or |state| seen, in LSB
     final_wave_magnitude: int  # largest |wave| after the last sample, in LSB
     diode_seen_magnitude: int = 0  # largest |voltage a diode saw|, in LSB
+    # widest intermediate of any transistor, in bits (sign excluded): "current", "det", ...
+    transistor_bits: Mapping[str, int] = field(default_factory=dict)
+    # Newton steps a transistor took on one tick -> how many times (all transistors)
+    newton_steps: Mapping[int, int] = field(default_factory=dict)
 
     @property
     def bits_used(self) -> float:
@@ -110,14 +117,26 @@ def shift_right(value: np.ndarray, bits: int, rounding: Rounding) -> np.ndarray:
     raise ValueError(f"unknown rounding: {rounding!r}")
 
 
+def pin_nodes(network: WaveNetwork) -> np.ndarray:
+    """The net of every pin: two per two-pin part, then three per transistor."""
+    return np.concatenate([network.nodes.ravel(), network.q_nodes.ravel()])
+
+
+def pin_weights(network: WaveNetwork) -> np.ndarray:
+    """The weight of every pin in its net, in the order of :func:`pin_nodes`."""
+    return np.concatenate([network.net_weights.ravel(), network.q_weights.ravel()])
+
+
 def net_coefficients(network: WaveNetwork, coef_bits: int) -> np.ndarray:
-    """Quantised net weights; on every net they sum to exactly 2**coef_bits."""
+    """Quantised net weights per pin (see :func:`pin_nodes`); on every net they sum to
+    exactly 2**coef_bits."""
     one = 1 << coef_bits
-    coefs = np.round(network.net_weights * one).astype(np.int64)
+    nodes = pin_nodes(network)
+    coefs = np.round(pin_weights(network) * one).astype(np.int64)
     for node in range(1, node_count(network.net) + 1):
-        pins = np.argwhere(network.nodes == node)
-        largest = max(pins, key=lambda pin: coefs[pin[0], pin[1]])
-        coefs[largest[0], largest[1]] += one - sum(coefs[i, j] for i, j in pins)
+        pins = np.flatnonzero(nodes == node)
+        largest = max(pins, key=lambda pin: coefs[pin])
+        coefs[largest] += one - coefs[pins].sum()
     return coefs
 
 
@@ -142,7 +161,7 @@ def diode_table(model: DiodeModel, fmt: FixedFormat) -> np.ndarray:
 
 @dataclass(frozen=True)
 class NetDifferences:
-    """The weights of the "difference" net form.
+    """The weights of the "difference" net form, per pin (see :func:`pin_nodes`).
 
     A net's voltage is the reference pin's value plus, for every other pin,
     ``mantissa * (pin - reference) >> shift``. The reference is the pin with the largest
@@ -150,34 +169,31 @@ class NetDifferences:
     to one without any correction.
     """
 
-    reference_part: np.ndarray  # per node (index 0, ground, is unused)
-    reference_pin: np.ndarray
+    reference: np.ndarray  # pin index per node (index 0, ground, is unused)
     mantissa: np.ndarray  # per pin; 0 on the reference pins and on ground
     shift: np.ndarray  # per pin
 
 
 def net_differences(network: WaveNetwork, coef_bits: int) -> NetDifferences:
-    nodes = node_count(network.net) + 1
-    reference_part, reference_pin = np.zeros(nodes, np.int64), np.zeros(nodes, np.int64)
-    mantissa = np.zeros(network.nodes.shape, np.int64)
-    shift = np.full(network.nodes.shape, coef_bits, np.int64)
-    for node in range(1, nodes):
-        pins = [tuple(pin) for pin in np.argwhere(network.nodes == node)]
-        reference = max(pins, key=lambda pin: network.net_weights[pin])
-        reference_part[node], reference_pin[node] = reference
+    nodes, weights = pin_nodes(network), pin_weights(network)
+    reference = np.zeros(node_count(network.net) + 1, np.int64)
+    mantissa = np.zeros(nodes.shape, np.int64)
+    shift = np.full(nodes.shape, coef_bits, np.int64)
+    for node in range(1, len(reference)):
+        pins = np.flatnonzero(nodes == node)
+        reference[node] = max(pins, key=lambda pin: weights[pin])
         for pin in pins:
-            if pin == reference:
+            if pin == reference[node]:
                 continue
-            weight = float(network.net_weights[pin])
             # weight = mantissa / 2**shift with the mantissa's top bit set
-            shift[pin] = coef_bits - 1 - math.floor(math.log2(weight))
-            mantissa[pin] = round(weight * 2.0 ** int(shift[pin]))
-    return NetDifferences(reference_part, reference_pin, mantissa, shift)
+            shift[pin] = coef_bits - 1 - math.floor(math.log2(float(weights[pin])))
+            mantissa[pin] = round(float(weights[pin]) * 2.0 ** int(shift[pin]))
+    return NetDifferences(reference, mantissa, shift)
 
 
 @dataclass(frozen=True)
 class _Parts:
-    """What the integer tick needs to know about the two-pin parts."""
+    """What the integer tick needs to know about the parts."""
 
     network: WaveNetwork
     coefs: np.ndarray
@@ -185,6 +201,15 @@ class _Parts:
     link_shift: np.ndarray  # j of every part (0 except capacitors with no pin on ground)
     is_diode: np.ndarray
     table: np.ndarray
+    transistors: tuple[FixedTransistor, ...]
+    newton_steps: int
+
+
+@dataclass(frozen=True)
+class _Waves:
+    parts: np.ndarray  # (two-pin parts, 2)
+    transistors: np.ndarray  # (transistors, 3): base, collector, emitter
+    junctions: tuple[Junctions, ...]
 
 
 def simulate_fixed(
@@ -197,49 +222,84 @@ def simulate_fixed(
     cold_start: bool = False,
     sample_rate_hz: float = DEFAULT_SAMPLE_RATE_HZ,
     diode: DiodeModel | None = None,
+    match_transistor_links: bool = False,
+    grounded_emitter_ohm: float | None = None,
+    newton_steps: int = MAX_NEWTON_STEPS,
 ) -> FixedResult:
-    """``cold_start`` clears the waves at the start of every sample."""
+    """``cold_start`` clears the waves (and the transistors' junctions) at the start of
+    every sample. ``match_transistor_links`` and ``grounded_emitter_ohm`` choose the
+    transistors' links as in :class:`WaveNetwork`. ``newton_steps`` is the most Newton
+    steps a transistor takes on one tick."""
+    if newton_steps < 1:
+        raise ValueError("newton_steps must be at least 1")
     fmt = fmt if fmt is not None else FixedFormat()
     network = WaveNetwork(
         net,
         sample_rate_hz=sample_rate_hz,
         link_ohm=part_links(net, sample_rate_hz, fmt.capacitor_link_scale),
+        match_transistor_links=match_transistor_links,
+        grounded_emitter_ohm=grounded_emitter_ohm,
     )
-    if network.transistors:
-        raise ValueError("the fixed-point model does not handle transistors")
+    parts = _parts(network, fmt, diode, newton_steps)
     is_v, is_c, is_l = (network.kinds == k for k in ("V", "C", "L"))
-    is_diode = network.kinds == "D"
-    ungrounded = (network.nodes != GROUND).all(axis=1)
-    parts = _Parts(
-        network,
-        net_coefficients(network, fmt.coef_bits),
-        net_differences(network, fmt.coef_bits) if fmt.net_form == "difference" else None,
-        np.where(is_c & ungrounded, fmt.capacitor_link_shift, 0),
-        is_diode,
-        diode_table(diode if diode is not None else DiodeModel(), fmt)
-        if is_diode.any()
-        else np.zeros(2, np.int64),
-    )
+    is_diode = parts.is_diode
     one_volt = 1 << fmt.frac_bits
-    waves = np.zeros((network.part_count, 2), np.int64)
+    start = _Waves(
+        np.zeros((network.part_count, 2), np.int64),
+        np.zeros((len(parts.transistors), 3), np.int64),
+        tuple(Junctions() for _ in parts.transistors),
+    )
+    waves = start
     state = np.zeros(network.part_count, np.int64)
     output = np.zeros(sample_count)
     peak = seen_peak = 0
     for n in range(sample_count):
-        value = input_signal(n)
-        if not isinstance(value, (int, float)):
-            raise ValueError("the fixed-point model takes one input voltage for every source")
-        source = int(round(value * one_volt))
+        volts = source_voltages(network.kinds, input_signal(n))
+        source = np.round(volts * one_volt).astype(np.int64)
         sources = np.select([is_v, is_c, is_l], [source, state, -state], default=0)
         if cold_start:
-            waves = np.zeros_like(waves)
+            waves = start
         for _ in range(ticks):
-            seen_peak = max(seen_peak, int(np.abs(_seen(waves))[is_diode].max(initial=0)))
+            seen_peak = max(seen_peak, int(np.abs(_seen(waves.parts))[is_diode].max(initial=0)))
             waves, node_v = _tick(parts, waves, sources, fmt)
-        state = np.where(is_c | is_l, _next_state(parts, waves, sources, fmt), 0)
+        state = np.where(is_c | is_l, _next_state(parts, waves.parts, sources, fmt), 0)
         output[n] = node_v[observe_node] / one_volt
-        peak = max(peak, int(np.abs(waves).max()), int(np.abs(state).max()))
-    return FixedResult(output, peak, int(np.abs(waves).max()), seen_peak)
+        peak = max(peak, _largest(waves), int(np.abs(state).max(initial=0)))
+    bits: dict[str, int] = {}
+    steps: dict[int, int] = {}
+    for transistor in parts.transistors:
+        for name, width in transistor.peaks.items():
+            bits[name] = max(bits.get(name, 0), width)
+        for taken, count in transistor.step_counts.items():
+            steps[taken] = steps.get(taken, 0) + count
+    return FixedResult(output, peak, _largest(waves), seen_peak, bits, dict(sorted(steps.items())))
+
+
+def _largest(waves: _Waves) -> int:
+    """Largest |wave| on any pin, in LSB."""
+    return max(int(np.abs(w).max(initial=0)) for w in (waves.parts, waves.transistors))
+
+
+def _parts(
+    network: WaveNetwork, fmt: FixedFormat, diode: DiodeModel | None, newton_steps: int
+) -> _Parts:
+    is_diode = network.kinds == "D"
+    ungrounded = (network.nodes != GROUND).all(axis=1)
+    return _Parts(
+        network,
+        net_coefficients(network, fmt.coef_bits),
+        net_differences(network, fmt.coef_bits) if fmt.net_form == "difference" else None,
+        np.where((network.kinds == "C") & ungrounded, fmt.capacitor_link_shift, 0),
+        is_diode,
+        diode_table(diode if diode is not None else DiodeModel(), fmt)
+        if is_diode.any()
+        else np.zeros(2, np.int64),
+        tuple(
+            FixedTransistor(q.model, tuple(float(z) for z in links), fmt.frac_bits)  # type: ignore[arg-type]
+            for q, links in zip(network.transistors, network.q_link_r, strict=True)
+        ),
+        newton_steps,
+    )
 
 
 def _seen(waves: np.ndarray) -> np.ndarray:
@@ -275,12 +335,12 @@ def _diode_answer(parts: _Parts, seen: np.ndarray, fmt: FixedFormat) -> np.ndarr
 
 def _tick(
     parts: _Parts,
-    waves: np.ndarray,
+    waves: _Waves,
     sources: np.ndarray,
     fmt: FixedFormat,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[_Waves, np.ndarray]:
     network = parts.network
-    seen = _seen(waves)
+    seen = _seen(waves.parts)
     j = parts.link_shift
     # link resistance x current: (seen - source) x (2**(j+1) - 1) / 2**(j+2); a quarter for j = 0
     drop = shift_right((seen - sources) * ((1 << (j + 1)) - 1), j + PART_SHIFT_BITS, fmt.rounding)
@@ -288,22 +348,43 @@ def _tick(
         drop = np.where(
             parts.is_diode, _diode_answer(parts, np.where(parts.is_diode, seen, 0), fmt), drop
         )
-    to_nets = np.stack([waves[:, 0] - drop, waves[:, 1] + drop], axis=1)
-    node_v = _node_voltages(parts, 2 * to_nets, fmt)
-    next_waves = np.where(network.is_ground, -to_nets, node_v[network.nodes] - to_nets)
+    to_nets = np.stack([waves.parts[:, 0] - drop, waves.parts[:, 1] + drop], axis=1)
+    q_to_nets, junctions = _transistors_tick(parts, waves)
+    pin_values = 2 * np.concatenate([to_nets.ravel(), q_to_nets.ravel()])
+    node_v = _node_voltages(parts, pin_values, fmt)
+    next_waves = _Waves(
+        np.where(network.is_ground, -to_nets, node_v[network.nodes] - to_nets),
+        np.where(network.q_is_ground, -q_to_nets, node_v[network.q_nodes] - q_to_nets),
+        junctions,
+    )
     return next_waves, node_v
+
+
+def _transistors_tick(parts: _Parts, waves: _Waves) -> tuple[np.ndarray, tuple[Junctions, ...]]:
+    """Each transistor takes its Newton steps and sends what its new junctions give."""
+    to_nets = np.zeros(waves.transistors.shape, np.int64)
+    junctions = []
+    for k, transistor in enumerate(parts.transistors):
+        a = [int(x) for x in waves.transistors[k]]
+        seen = (2 * a[0], 2 * a[1], 2 * a[2])
+        moved = transistor.solve(seen, waves.junctions[k], parts.newton_steps)
+        current, _, _ = transistor.currents(moved)
+        to_nets[k] = [w - d for w, d in zip(a, transistor.pin_drops(current), strict=True)]
+        junctions.append(moved)
+    return to_nets, tuple(junctions)
 
 
 def _node_voltages(parts: _Parts, pin_values: np.ndarray, fmt: FixedFormat) -> np.ndarray:
     """The weighted mean of the pins of every net (index 0, ground, stays 0)."""
     network = parts.network
+    nodes = pin_nodes(network)
     sums = np.zeros(node_count(network.net) + 1, np.int64)
     if parts.differences is None:
-        np.add.at(sums, network.nodes, parts.coefs * pin_values)
+        np.add.at(sums, nodes, parts.coefs * pin_values)
         return shift_right(sums, fmt.coef_bits, fmt.rounding)
     diff = parts.differences
-    reference = pin_values[diff.reference_part, diff.reference_pin]
+    reference = pin_values[diff.reference]
     reference[GROUND] = 0
-    products = diff.mantissa * (pin_values - reference[network.nodes])
-    np.add.at(sums, network.nodes, products >> (diff.shift - _NET_GUARD_BITS))
+    products = diff.mantissa * (pin_values - reference[nodes])
+    np.add.at(sums, nodes, products >> (diff.shift - _NET_GUARD_BITS))
     return reference + shift_right(sums, _NET_GUARD_BITS, fmt.rounding)

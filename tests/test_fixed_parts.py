@@ -216,7 +216,7 @@ def test_difference_form_stores_every_weight_with_all_17_bits():
     assert differences.shift.max() == 28  # the weight of 0.00046: 11 bits further down
     # one pin of every net is the reference and has no weight of its own
     for node in (1, 2, 3):
-        on_net = network.nodes == node
+        on_net = network.nodes.ravel() == node
         assert (differences.mantissa[on_net] == 0).sum() == 1
 
 

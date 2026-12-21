@@ -2,7 +2,7 @@
 
 Neither circuit has a capacitor or an inductor, so the trapezoidal rule adds no error
 and the reference agrees with LTspice to its tolerance. What is left to check is how
-many ticks the wave simulator needs. The integer model does not handle transistors yet.
+many ticks the wave simulator needs. The integer model is in test_fixed_transistor.py.
 """
 
 import numpy as np

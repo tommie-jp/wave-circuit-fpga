@@ -9,7 +9,6 @@ from wavesim.fixed_sim import FixedFormat, net_coefficients, simulate_fixed
 from wavesim.float_sim import WaveNetwork, simulate
 from wavesim.netlist import (
     BRIDGE,
-    CE_AMPLIFIER,
     DEFAULT_SAMPLE_RATE_HZ,
     RINGING_BRIDGE,
 )
@@ -39,7 +38,7 @@ def test_net_coefficients_sum_to_exactly_one():
     network = WaveNetwork(RINGING_BRIDGE)
     coefs = net_coefficients(network, 17)
     for node in (1, 2, 3):
-        assert coefs[network.nodes == node].sum() == 1 << 17
+        assert coefs[network.nodes.ravel() == node].sum() == 1 << 17
 
 
 def test_inductor_state_swings_far_beyond_the_node_voltage():
@@ -61,11 +60,6 @@ def test_nothing_accumulates_after_the_signal_stops():
     assert result.final_wave_magnitude <= 4  # LSB
 
 
-def test_rejects_transistors():
-    with pytest.raises(ValueError, match="does not handle transistors"):
-        simulate_fixed(CE_AMPLIFIER, unit_step, 10, ticks=16, observe_node=4)
-
-
-def test_rejects_one_value_per_source():
-    with pytest.raises(ValueError, match="one input voltage"):
-        simulate_fixed(BRIDGE, lambda n: (0.0,), 2, ticks=1, observe_node=2)
+def test_rejects_more_inputs_than_sources():
+    with pytest.raises(ValueError, match="2 voltages for 1 voltage sources"):
+        simulate_fixed(BRIDGE, lambda n: (0.0, 1.0), 2, ticks=1, observe_node=2)
