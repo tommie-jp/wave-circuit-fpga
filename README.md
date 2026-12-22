@@ -35,12 +35,12 @@ flowchart TB
 - Dashed boxes are not built yet. Solid boxes exist now.
 - On the PC, the schematic becomes a table of parts and nets (the netlist), and the Verilog source is generated from that table.
 - Inside the FPGA, every part and every net becomes a small compute block, and they all run at the same time. How they compute is explained in the next section, How it works.
-- What exists now is the Python reference model, which does the same computation the FPGA will do. The Verilog is written to match it.
+- What exists now is the Python reference model, which does the same computation the FPGA will do, and the Verilog for circuits of voltage sources and resistors. The Verilog is written to match the model.
 
 > **Status:** the Python reference model that checks the method mostly works.
 > All 11 circuits tried head to the same answer as LTspice, and 7 of them stay within 1% of the signal swing at 48 kHz and 32 ticks
 > ([What has been checked](#what-has-been-checked)).
-> Generating Verilog from the schematic, and running on hardware, are not done yet.
+> The tool that generates Verilog from a netlist handles circuits of voltage sources and resistors so far (checked in a simulator to match the integer reference model bit for bit). Capacitors, inductors, diodes, transistors, and running on hardware are not done yet.
 
 ## Purpose
 
@@ -202,7 +202,7 @@ Each note starts with its conclusion. The notes were written in Japanese; the li
 
 ## Not done yet
 
-- Verilog and a run on hardware. Every FPGA speed and resource figure here is an estimate
+- Verilog for parts beyond resistors, and a run on hardware. Apart from the synthesis result of one-resistor circuits ([memo 04, in Japanese](docs/04-計算方法.md)), every FPGA speed and resource figure here is an estimate
 - Integer models of the diode and the transistor (how to compute the exponential and Newton's method in integers)
 - A convergence guarantee for circuits with transistors
 - A way to choose the line resistance from the circuit's shape when the circuit has loops

@@ -1,0 +1,4 @@
+// Tang Nano 20K pins for pnr_wrap.v: the 27 MHz clock, a button and an LED.
+IO_LOC "clk" 4;
+IO_LOC "din" 88;
+IO_LOC "dout" 15;

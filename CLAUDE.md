@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 部品ごとの小さなシミュレータを波でつないで電子回路を動かす、FPGA リアルタイム回路エミュレータ。
-いまあるのは、方式を確かめるための Python の参照モデルだけ。
+いまあるのは、方式を確かめるための Python の参照モデルと、電圧源と抵抗だけの回路の Verilog。
+Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違わないことを合格の条件にする。
 
 **公開リポジトリ**。機密情報・他の private プロジェクトの名前・個人的な判断の経緯は書かない
 (それらは親の非公開ワークスペースに置く)。
@@ -38,7 +39,12 @@
   - `fixture.py` — 仮想 VNA の治具 (R・C・L を直列と並列に組んだ DUT を、同じ抵抗 Z0 の信号源と負荷の間に直列か並列に入れる)、
     S21・S11 の式、正弦波の応答から S21・S11 を読む関数
   - `ac_reference.py` — 線形の回路を周波数領域で解く計算 (複素数の節点方程式)。答え合わせ専用
-- `tests/` — メモの数字を再現するテスト
+  - `verilog.py` — ネットリストから回路の Verilog (最上位の `wave_circuit`) を作る。係数は整数のモデルの物をそのまま使う。
+    いま書けるのは電圧源と抵抗だけで、ほかの部品は断る。1 tick が 1 クロック
+- `rtl/` — Verilog。`wave_part.v` (2 ピンの部品) と `wave_net.v` (ネット) を、`wavesim/verilog.py` が作る回路がつなぐ。
+  `wave_tb.v` はテストベンチ。`pnr_wrap.v` と `pnr_wrap.cst` は配置配線して大きさと速さを測るためだけの包み (実機で動かす物ではない)
+- `tests/` — メモの数字を再現するテスト。`test_rtl.py` は Verilog を iverilog で回して整数のモデルと比べる
+  (iverilog が無ければ飛ばす。CI には入れていないので、CI では飛ぶ)
 - `experiments/` — メモの表を出力するスクリプト
 - `spice/` — LTspice に与えたネットリスト。`vna-*.cir` は `experiments.ltspice_decks` が書く (手で直さない。テストが突き合わせる)。
   LTspice で回して `data/ltspice/` に波形を書く手順は `experiments/ltspice_export.py` (LTspice の MCP サーバーの上で動かす)
@@ -60,10 +66,11 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest pytest-xdist
-.venv/bin/python -m pytest                        # 677 件、約 230 秒 (3 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 707 件、約 230 秒 (3 割は中波 AM ラジオ)
 .venv/bin/python -m pytest -n auto --dist worksteal  # 並列に回す。4 コアで約 60 秒 (CI と同じ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
+.venv/bin/python -m experiments.rtl_resources     # Verilog を合成して掛け算器の数と最高周波数を出す (yosys と nextpnr が要る)
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
 .venv/bin/python -m experiments.ltspice_decks     # 仮想 VNA の代表の回路の LTspice のネットリストを spice/ に書く
 .venv/bin/python -m experiments.diode_table       # ダイオードの式を表に置き換えたときの出力の変わり方
@@ -72,6 +79,7 @@ uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は p
 .venv/bin/python -m experiments.fixture_response  # docs/13 のグラフの ○ の値 (docs/13-response-*.csv) を書く
 .venv/bin/python -m experiments.crystal_radio_scope  # docs/13 のオシロの図の波形 (docs/13-crystal-radio*.csv) を書く
 .venv/bin/python -m experiments.crystal_radio_graphs # docs/13 のゲルマラジオのスペクトルと特性の値を書く (約 1 分)
+.venv/bin/python -m experiments.crystal_radio_ticks  # ゲルマラジオに要る tick の数と語の幅 (約 30 秒)
 .venv/bin/python -m experiments.transistor_graphs  # docs/13 のトランジスタ 1 個の入出力のグラフの値を書く
 .venv/bin/python -m experiments.transistor_iv      # docs/13 のトランジスタの特性 (出力特性・ガンメル・プロット・電流増幅率) の値と LTspice のデッキを書く
 .venv/bin/python -m experiments.common_emitter_ticks  # エミッタ接地で tick が多く要る原因 (約 1 分)
