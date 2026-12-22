@@ -38,7 +38,7 @@ SETTLE_SAMPLES = 480  # 10 ms: 63 time constants of the 1 kHz corners below
 STEP_SAMPLES = 300
 
 # name: (arrangement, kind, value, DC output for a 0.5 V step, ticks for 24 bits).
-# C and L put the corner at 1 kHz with Z0 = 50 Ohm (docs/13, "Z0 の値").
+# C and L put the corner at 1 kHz with Z0 = 50 Ohm (docs/13, section 2.4).
 DUTS = {
     "series R": ("series", "R", 50.0, INPUT_V / 3.0, 25),
     "shunt R": ("shunt", "R", 50.0, INPUT_V / 3.0, 2),

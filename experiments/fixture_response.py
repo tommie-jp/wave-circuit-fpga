@@ -22,7 +22,7 @@ INPUT_V = 0.5
 # Every frequency divides 48 kHz, so one period is a whole number of samples.
 FREQUENCIES_HZ = (20, 50, 100, 200, 500, 1000, 2000, 4000, 8000, 12000, 16000)
 
-# name: the fixture; C and L put the corner at 1 kHz (docs/13, "Z0 の値")
+# name: the fixture; C and L put the corner at 1 kHz (docs/13, section 2.4)
 DUTS: dict[str, Fixture] = {
     "series-r": series_fixture(part("R", 50.0)),
     "shunt-r": shunt_fixture(part("R", 50.0)),
