@@ -1,0 +1,5 @@
+// Tang Nano 20K: the 27 MHz crystal and LED0 (lit on a 0). The JTAG pins are fixed by the chip.
+IO_LOC "clk" 4;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+IO_LOC "led_n" 15;
+IO_PORT "led_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;

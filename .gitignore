@@ -25,3 +25,6 @@ node_modules/
 
 # LTspice の MCP サーバーの作業場
 .ltspice-mcp/
+
+# 実機の計測の記録 (hwtest/run.py)
+/out/

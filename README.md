@@ -40,7 +40,7 @@ flowchart TB
 > **Status:** the Python reference model that checks the method mostly works.
 > All 11 circuits tried head to the same answer as LTspice, and 7 of them stay within 1% of the signal swing at 48 kHz and 32 ticks
 > ([What has been checked](#what-has-been-checked)).
-> The tool that generates Verilog from a netlist handles linear circuits (voltage sources, resistors, capacitors and inductors) so far (checked in a simulator to match the integer reference model bit for bit). Diodes, transistors, and running on hardware are not done yet.
+> The tool that generates Verilog from a netlist handles linear circuits (voltage sources, resistors, capacitors and inductors) so far (checked to match the integer reference model bit for bit, both in a simulator and on a Tang Nano 20K, where they run at 48 kHz and are read over JTAG; see [memo 12, in Japanese](docs/12-実機のリアルタイム動作をJTAGで確かめる方法.md)). Diodes and transistors are not done yet.
 
 ## Purpose
 
@@ -116,7 +116,7 @@ The waveforms of the reference model are compared with LTspice running the same 
 | Does positive feedback make it run away? | A Schmitt trigger, an astable multivibrator and a Colpitts oscillator did not diverge, and approached the LTspice answer | [07](docs/07-convergence-feedback-and-line-resistance.en.md) |
 | How many ticks does it need? | The shape of the circuit decides, not the number of parts. A bridge needs 10 to 20 ticks. For circuits without loops, a better choice of line resistance cuts the count sharply (a chain of 64 resistors: 13874 ticks → 65 ticks) | [04](docs/04-how-the-computation-works.en.md), [07](docs/07-convergence-feedback-and-line-resistance.en.md) |
 | Does it work in integers? | With 24-bit words, 18-bit coefficients and 16 ticks, the SNR is 91 to 102 dB (linear parts only) | `experiments.fixed_point` |
-| Is an FPGA fast enough? | An audio circuit needs 48 kHz × 32 ticks = 1.54 M ticks/s. That is within the estimate for a Tang Nano 20K (25 to 75 M ticks/s, not yet measured on hardware) | [08](docs/08-only-the-stages-after-the-if-on-an-fpga.en.md), [09](docs/09-strengths-and-weaknesses-vs-sdr.en.md) |
+| Is an FPGA fast enough? | An audio circuit needs 48 kHz × 32 ticks = 1.54 M ticks/s. That is within the estimate for a Tang Nano 20K (25 to 75 M ticks/s). Seven linear circuits have run 48 kHz × 32 ticks on the board | [08](docs/08-only-the-stages-after-the-if-on-an-fpga.en.md), [09](docs/09-strengths-and-weaknesses-vs-sdr.en.md) |
 
 ## What it suits, and what it does not
 
@@ -197,12 +197,12 @@ Each note starts with its conclusion. The notes were written in Japanese; the li
 | [09 Strengths and weaknesses against an ordinary SDR](docs/09-strengths-and-weaknesses-vs-sdr.en.md) | What this method should be used for | [Japanese](docs/09-普通のSDRと比べたWDFの長所と短所.md) |
 | [10 Building an FPGA whose circuit can be rewritten](docs/10-fpga-with-rewritable-circuits.en.md) | Ways to change the circuit without synthesizing again | [Japanese](docs/10-回路を書き換えられるFPGAの作り方の検討.md) |
 | [11 Fewer ticks with per-part rules](docs/11-fewer-ticks-with-per-part-rules.en.md) | Constants each part decides from its own information, and the ticks in 8 circuits | [Japanese](docs/11-部品ごとの計算方法でtickを減らす.md) |
-| [12 Checking real-time operation on the board over JTAG](docs/12-checking-real-time-operation-over-jtag.en.md) | How to check over JTAG, with no external circuit, that the engine runs in real time, and a plan for automated tests (not tried yet) | [Japanese](docs/12-実機のリアルタイム動作をJTAGで確かめる方法.md) |
+| [12 Checking real-time operation on the board over JTAG](docs/12-checking-real-time-operation-over-jtag.en.md) | How to check over JTAG, with no external circuit, that the engine runs in real time, and automated tests (linear circuits checked on the board; the Japanese memo has the results) | [Japanese](docs/12-実機のリアルタイム動作をJTAGで確かめる方法.md) |
 | [13 Test plan: from single parts to the medium-wave AM radio](docs/13-test-plan-from-single-parts-to-the-am-radio.en.md) | The order of stages starting from virtual VNA tests of one part, and how LTspice, the models and the FPGA are compared (a plan, not tried on an FPGA) | [Japanese](docs/13-部品1個から中波ラジオまでのテストの方針.md) |
 
 ## Not done yet
 
-- Verilog for diodes and transistors, and a run on hardware. Apart from the synthesis results of linear circuits ([memo 04, in Japanese](docs/04-計算方法.md)), every FPGA speed and resource figure here is an estimate
+- Verilog for diodes and transistors, and running them on hardware. Apart from the synthesis and board results of linear circuits (memos [04](docs/04-計算方法.md) and [12](docs/12-実機のリアルタイム動作をJTAGで確かめる方法.md), in Japanese), every FPGA speed and resource figure here is an estimate
 - Integer models of the diode and the transistor (how to compute the exponential and Newton's method in integers)
 - A convergence guarantee for circuits with transistors
 - A way to choose the line resistance from the circuit's shape when the circuit has loops
