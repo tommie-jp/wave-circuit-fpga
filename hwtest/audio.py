@@ -50,8 +50,10 @@ DEFAULT_VOLUME_DB = -24.0  # the amplifier can give 3 W: start quiet
 THRU = "thru"  # the wire
 VOICE_SECONDS = 8.0
 VOICE_VOLUME_DB = -18.0  # speech has a much lower average than a sine at the same peak
+BEEP_HZ = 1000.0
 BEEP_SECONDS = 0.15
-LEAD_SECONDS = 0.8  # the start of a recording, where the beep is
+LEAD_SECONDS = 0.8  # recorded on top of the seconds asked for: the beep is in it
+BEEP_TAIL_SECONDS = 0.05  # the room rings a little longer than the beep
 MAX_VOICE_GAIN = 32.0  # 30 dB
 QUIET_PEAK = sounds.FULL_SCALE // 200  # -46 dB: nobody spoke
 DRAIN_SECONDS = 0.5  # the speaker's queue is empty this long after the last block
@@ -132,7 +134,8 @@ def _check(args) -> int:
                 f"{wrong} differ ({seconds:.1f} s{speed})"
             )
             if name == "sweep":
-                sounds.write_wav(OUT / f"{args.circuit}-sweep.wav", got, rate)
+                kind = "-sim" if args.sim else ""
+                sounds.write_wav(OUT / f"{args.circuit}-sweep{kind}.wav", got, rate)
     print("PASS" if failed == 0 else "FAIL")
     return EXIT_PASS if failed == 0 else EXIT_FAIL
 
@@ -150,23 +153,33 @@ def speaker_shift(volume_db: float, reference: float) -> int:
     return max(volume_shift(volume_db) - round(math.log2(reference)), 0)
 
 
-def _speaker_words(name: str) -> np.ndarray:
+def speaker_words(name: str) -> np.ndarray:
+    """A test sound by its name, or a sound file."""
     built_in = test_sounds(sounds.SPEAKER_RATE_HZ)
     if name in built_in:
         return built_in[name]
-    return sounds.read_sound(Path(name), sounds.SPEAKER_RATE_HZ)
+    words = sounds.read_sound(Path(name), sounds.SPEAKER_RATE_HZ)
+    if words.size == 0:
+        raise ValueError(f"{name}: no samples in it")
+    return words
+
+
+def heard_db(shift: int, reference: float) -> float:
+    """How loud the pass band comes out of the speaker against the wire at full volume:
+    the volume moves in steps of 6 dB and cannot go above the wire's."""
+    return -DB_PER_SHIFT * (shift + round(math.log2(reference))) + 0.0
 
 
 def _play(args) -> int:
     reference = 1.0 if args.circuit == THRU else CIRCUITS[args.circuit][2]
     shift = speaker_shift(args.volume_db, reference)
-    words = _speaker_words(args.sound)
+    words = speaker_words(args.sound)
     rate = sounds.SPEAKER_RATE_HZ
     with serial_board.open_board(circuit_verilog(args.circuit, rate)) as (link, build):
         seconds = words.size / rate
         print(
             f"build {build:08x}: {args.sound} through {args.circuit}, {seconds:.1f} s "
-            f"at {args.volume_db:.0f} dB"
+            f"at {heard_db(shift, reference):.0f} dB"
         )
         if args.verify:
             got, wrong, _ = _compare(link, build, args.circuit, words, rate)
@@ -184,8 +197,12 @@ def _play(args) -> int:
 
 
 def prepare_voice(words: np.ndarray, rate_hz: int) -> np.ndarray:
-    """A recording without its first ``LEAD_SECONDS``, its peak at full scale."""
-    voice = words[round(LEAD_SECONDS * rate_hz) :]
+    """A recording without the beep and what is before it, its peak at full scale.
+
+    The beep is looked for, not timed: the recorder starts some tenths of a second late.
+    A recording whose microphone did not hear the beep is kept from its start."""
+    end = sounds.tone_end(words, BEEP_HZ, rate_hz)
+    voice = words[end + round(BEEP_TAIL_SECONDS * rate_hz) :] if end else words
     peak = int(np.abs(voice).max(initial=0))
     if peak < QUIET_PEAK:
         raise CannotMeasure(
@@ -205,14 +222,13 @@ def _voice(args) -> int:
     rate = sounds.SPEAKER_RATE_HZ
     reference = CIRCUITS[args.circuit][2]
     raw = OUT / "voice-raw.wav"
-    beep = sounds.tone(1000.0, round(BEEP_SECONDS * rate), rate)
+    beep = sounds.tone(BEEP_HZ, round(BEEP_SECONDS * rate), rate)
     plain = speaker_shift(args.volume_db, 1.0)
     with serial_board.open_board() as (link, build):  # the wire
-        recorder = sounds.start_recording(args.seconds + LEAD_SECONDS, rate, raw)
-        time.sleep(0.3)
-        frame.play(link, beep, build, plain)
-        print(f"recording {args.seconds:g} s: speak after the beep", flush=True)
-        sounds.finish_recording(recorder, args.seconds + LEAD_SECONDS)
+        with sounds.recording(args.seconds + LEAD_SECONDS, rate, raw):
+            time.sleep(0.3)
+            frame.play(link, beep, build, plain)
+            print(f"recording {args.seconds:g} s: speak after the beep", flush=True)
         _say(link, np.concatenate([beep, sounds.silence(beep.size), beep]), build, plain)
         voice = prepare_voice(sounds.read_wav(raw), rate)
         sounds.write_wav(OUT / "voice.wav", voice, rate)
@@ -252,12 +268,13 @@ def _bode(args) -> int:
     worst = max(abs(g) for g in bode.gain_db(points))
     print(f"{page}" + (f"  largest |gain| {worst:.4f} dB" if name == THRU else ""))
     if GRAPH_CLI.is_file():
-        subprocess.run(
+        done = subprocess.run(
             ["node", str(GRAPH_CLI), "render", str(page), "--out", str(OUT)],
-            check=True,
             capture_output=True,
             timeout=120,
         )
+        if done.returncode != 0:
+            raise ValueError(f"cannot draw {page}: {done.stderr.decode(errors='replace')[-500:]}")
         print(f"{page.with_suffix('.svg')}")
     return EXIT_PASS
 

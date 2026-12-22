@@ -66,15 +66,17 @@ def reply_length(cmd: int, count: int) -> int:
 def parse_reply(data: bytes, sent: bytes, build: int) -> Reply:
     """What the board answered to ``sent``. A reply that is short, damaged or from another
     circuit raises :class:`CannotMeasure`: it says nothing about the circuit."""
-    _, cmd, _, count = _REQUEST.unpack_from(sent)
+    _, cmd, options, count = _REQUEST.unpack_from(sent)
     expected = reply_length(cmd, count)
     if len(data) != expected:
         raise CannotMeasure(f"the reply has {len(data)} bytes, not {expected}")
-    magic, got_cmd, _, words, got_build, underruns, crc_in = _REPLY.unpack_from(data)
+    magic, got_cmd, got_options, words, got_build, underruns, crc_in = _REPLY.unpack_from(data)
     if magic != _REPLY_MAGIC or got_cmd != cmd or words != (count if cmd == PROCESS else 0):
         raise CannotMeasure("the header of the reply is damaged")
     if got_build != build:
         raise CannotMeasure(f"another circuit is running: build {got_build:08x}, not {build:08x}")
+    if got_options != options:  # the board echoes what it heard: the reset and the volume
+        raise CannotMeasure("the options were damaged on the way to the board")
     if crc_in != zlib.crc32(sent[_REQUEST.size :]):
         raise CannotMeasure("the samples were damaged on the way to the board")
     body = data[_REPLY.size : -4]

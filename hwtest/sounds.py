@@ -9,6 +9,8 @@ from __future__ import annotations
 import math
 import subprocess
 import wave
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -43,6 +45,26 @@ def silence(count: int) -> np.ndarray:
     return np.zeros(count, np.int64)
 
 
+def tone_end(words: np.ndarray, freq_hz: float, rate_hz: int, search_seconds: float = 1.5) -> int:
+    """The sample after the first tone of ``freq_hz`` in the first ``search_seconds``, or 0
+    when there is none. A tone is at least two windows of 50 ms in a row with most of their
+    power within 60 Hz of it, however quiet; a voice spreads its power."""
+    size = round(0.05 * rate_hz)
+    near = np.abs(np.fft.rfftfreq(size, 1.0 / rate_hz) - freq_hz) <= 60.0
+    run = end = 0
+    for at in range(0, min(len(words), round(search_seconds * rate_hz)) - size + 1, size):
+        power = np.abs(np.fft.rfft(words[at : at + size] * np.hanning(size))) ** 2
+        if power[near].sum() > 0.7 * power.sum():
+            run += 1
+            if run >= 2:
+                end = at + size
+        elif end:
+            break
+        else:
+            run = 0
+    return end
+
+
 def write_wav(path: Path, words: np.ndarray, rate_hz: int) -> None:
     """16-bit mono; a word beyond full scale is cut off."""
     samples = np.clip(np.round(np.asarray(words) / WORDS_PER_LSB16), -32768, 32767)
@@ -63,23 +85,27 @@ def read_wav(path: Path) -> np.ndarray:
     return np.frombuffer(data, "<i2").astype(np.int64) * WORDS_PER_LSB16
 
 
-def start_recording(seconds: float, rate_hz: int, path: Path) -> subprocess.Popen:
-    """Record the default microphone (PulseAudio) into a 16-bit mono WAV file."""
+@contextmanager
+def recording(seconds: float, rate_hz: int, path: Path) -> Iterator[None]:
+    """Record the default microphone (PulseAudio) into a 16-bit mono WAV file for
+    ``seconds`` while the block runs, and wait after it for the end of the file. When the
+    block fails, the recorder is stopped at once: the microphone is not left open."""
     path.parent.mkdir(parents=True, exist_ok=True)
     command = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "pulse", "-i", "default"]
     command += ["-t", f"{seconds:g}", "-ac", "1", "-ar", str(rate_hz), "-c:a", "pcm_s16le"]
-    return subprocess.Popen([*command, str(path.resolve())], stderr=subprocess.PIPE)
-
-
-def finish_recording(process: subprocess.Popen, seconds: float) -> None:
+    process = subprocess.Popen([*command, str(path.resolve())], stderr=subprocess.PIPE)
     try:
-        _, errors = process.communicate(timeout=seconds + 30)
-    except subprocess.TimeoutExpired:
-        process.kill()  # the recorder this module started
-        process.communicate()
-        raise ValueError("the recording did not end: is the microphone available?") from None
-    if process.returncode != 0:
-        raise ValueError(f"cannot record: {errors.decode(errors='replace')[-500:]}")
+        yield
+        try:
+            _, errors = process.communicate(timeout=seconds + 30)
+        except subprocess.TimeoutExpired:
+            raise ValueError("the recording did not end: is the microphone available?") from None
+        if process.returncode != 0:
+            raise ValueError(f"cannot record: {errors.decode(errors='replace')[-500:]}")
+    finally:
+        if process.poll() is None:
+            process.kill()  # the recorder this function started
+            process.communicate()
 
 
 def read_sound(path: Path, rate_hz: int) -> np.ndarray:

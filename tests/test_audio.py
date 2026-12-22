@@ -8,6 +8,7 @@ rtl/wave_thru.v (output = input) in the place of a circuit.
 import shutil
 import struct
 import zlib
+from contextlib import nullcontext
 
 import numpy as np
 import pytest
@@ -86,6 +87,14 @@ def test_reply_of_another_circuit_is_not_a_measurement():
 
     with pytest.raises(CannotMeasure, match="another circuit"):
         frame.parse_reply(reply_bytes(sent, [5], build=1), sent, BUILD)
+
+
+def test_reply_to_damaged_options_is_not_a_measurement():
+    sent = frame.request(frame.PLAY, np.array([0]), volume_shift=4)
+    heard = sent[:3] + b"\x00" + sent[4:]  # what the board got: the loudest volume
+
+    with pytest.raises(CannotMeasure, match="options"):
+        frame.parse_reply(reply_bytes(heard), sent, BUILD)
 
 
 class EchoLink:
@@ -284,21 +293,99 @@ def test_low_pass_on_the_simulated_board_matches_the_integer_model_bit_for_bit(t
 # ---- a recorded voice ----
 
 
-def test_recorded_voice_loses_the_beep_and_is_made_loud_enough():
+def recording_of(*parts: tuple[float, float, int]) -> np.ndarray:
+    """A recording: (seconds, frequency or 0 for silence, amplitude) one after another."""
     rate = sounds.SPEAKER_RATE_HZ
-    lead = round(audio.LEAD_SECONDS * rate)
-    words = np.concatenate(
-        [np.full(lead, sounds.FULL_SCALE), sounds.tone(500.0, rate, rate, 20_000)]
+    return np.concatenate(
+        [
+            sounds.tone(hz, round(seconds * rate), rate, amplitude)
+            for seconds, hz, amplitude in parts
+        ]
     )
+
+
+@pytest.mark.parametrize("late", [0.0, 0.1, 0.25])  # the recorder starts late by this much
+def test_recorded_voice_loses_the_beep_but_not_its_first_sound(late):
+    rate = sounds.SPEAKER_RATE_HZ
+    words = recording_of((0.4 - late, 0, 0), (0.15, 1000, 8000), (0.1, 0, 0), (1.0, 300, 20_000))
 
     voice = audio.prepare_voice(words, rate)
 
-    assert voice.size == rate
-    assert np.abs(voice).max() == sounds.FULL_SCALE
+    assert rate <= voice.size <= rate + round(0.1 * rate)
+    assert not voice[: voice.size - rate].any()  # nothing of the beep
+    assert np.abs(voice).max() == sounds.FULL_SCALE  # loud enough
 
 
-def test_recording_without_a_voice_is_refused():
-    words = sounds.silence(sounds.SPEAKER_RATE_HZ * 2)
+def test_recording_that_did_not_hear_the_beep_keeps_its_start():
+    words = recording_of((0.1, 0, 0), (1.0, 300, 20_000))
 
+    assert audio.prepare_voice(words, sounds.SPEAKER_RATE_HZ).size == words.size
+
+
+@pytest.mark.parametrize(
+    "parts", [[(2.0, 0, 0)], [(0.2, 0, 0), (0.15, 1000, 8000), (1.5, 0, 0)]], ids=["silent", "beep"]
+)
+def test_recording_without_a_voice_is_refused(parts):
     with pytest.raises(CannotMeasure, match="microphone"):
-        audio.prepare_voice(words, sounds.SPEAKER_RATE_HZ)
+        audio.prepare_voice(recording_of(*parts), sounds.SPEAKER_RATE_HZ)
+
+
+def test_recorder_is_stopped_when_the_board_fails(monkeypatch, tmp_path):
+    class Recorder:
+        killed = False
+
+        def poll(self):
+            return -9 if self.killed else None
+
+        def kill(self):
+            self.killed = True
+
+        def communicate(self, timeout=None):
+            return b"", b""
+
+    recorder = Recorder()
+    monkeypatch.setattr(sounds.subprocess, "Popen", lambda *args, **kwargs: recorder)
+
+    with pytest.raises(RuntimeError), sounds.recording(8.0, 46_875, tmp_path / "a.wav"):
+        raise RuntimeError("the board went away")
+
+    assert recorder.killed
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_recorder_that_failed_says_why(monkeypatch, tmp_path, code):
+    class Recorder:
+        returncode = code
+
+        def poll(self):
+            return code
+
+        def communicate(self, timeout=None):
+            return b"", b"no such device"
+
+    monkeypatch.setattr(sounds.subprocess, "Popen", lambda *args, **kwargs: Recorder())
+    expected = pytest.raises(ValueError, match="no such device") if code else nullcontext()
+
+    with expected, sounds.recording(8.0, 46_875, tmp_path / "a.wav"):
+        pass
+
+
+# ---- the speaker ----
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+def test_sound_without_a_sample_is_refused(tmp_path):
+    sounds.write_wav(tmp_path / "empty.wav", sounds.silence(0), 46_875)
+
+    with pytest.raises(ValueError, match="no samples"):
+        audio.speaker_words(str(tmp_path / "empty.wav"))
+
+
+@pytest.mark.parametrize(
+    "asked, reference, heard",
+    [(-24.0, 1.0, -24.08), (-24.0, 2.0, -24.08), (-3.0, 1.0, 0.0), (0.0, 2.0, -6.02)],
+)
+def test_volume_shown_is_the_volume_heard(asked, reference, heard):
+    shift = audio.speaker_shift(asked, reference)
+
+    assert audio.heard_db(shift, reference) == pytest.approx(heard, abs=0.01)

@@ -81,7 +81,7 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest pytest-xdist
-.venv/bin/python -m pytest                        # 888 件、約 230 秒 (3 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 901 件、約 230 秒 (3 割は中波 AM ラジオ)
 .venv/bin/python -m pytest -n auto --dist worksteal  # 並列に回す。4 コアで約 60 秒 (CI と同じ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
