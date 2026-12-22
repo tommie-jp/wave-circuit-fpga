@@ -9,6 +9,7 @@ BOLTZMANN_OVER_CHARGE = 8.617333262e-5  # V/K
 KELVIN_OFFSET = 273.15
 _OMEGA_MAX_ITERATIONS = 50
 _OMEGA_RELATIVE_TOLERANCE = 1e-15
+_OMEGA_TINY_BELOW = -40.0  # w = exp(z) to the last bit below this
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,8 @@ class DiodeModel:
 
 def wright_omega(z: float) -> float:
     """Solve w + ln(w) = z for w > 0 by Newton iteration."""
+    if z < _OMEGA_TINY_BELOW:  # far in reverse: exp(z) may underflow to 0, which has no log
+        return math.exp(z)
     w = z if z > 1.0 else math.exp(z)
     for _ in range(_OMEGA_MAX_ITERATIONS):
         w_next = w * (1.0 + z - math.log(w)) / (1.0 + w)

@@ -35,18 +35,17 @@ def main() -> None:
     )
     print(f"largest output {reference.max():.3f} V")
     for ticks in TICK_COUNTS:
-        try:
-            floating = simulate(
-                CRYSTAL_RADIO,
-                crystal_radio_input,
-                SAMPLES,
-                ticks=ticks,
-                observe_node=OUTPUT_NODE,
-                sample_rate_hz=rate,
-            )
-            floating_text = f"{np.abs(floating - reference).max() * 1e3:9.3f} mV"
-        except ValueError as error:  # the diode's equation gives up when the waves run away
-            floating_text = f"failed ({error})"
+        floating = simulate(
+            CRYSTAL_RADIO,
+            crystal_radio_input,
+            SAMPLES,
+            ticks=ticks,
+            observe_node=OUTPUT_NODE,
+            sample_rate_hz=rate,
+        )
+        worst = np.abs(floating - reference).max()
+        # with too few ticks the waves run away: further from the answer than the answer is large
+        floating_text = f"{worst * 1e3:9.3f} mV" if worst < reference.max() else "diverged"
         fixed = simulate_fixed(
             CRYSTAL_RADIO,
             crystal_radio_input,
