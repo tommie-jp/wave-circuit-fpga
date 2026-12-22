@@ -9,7 +9,7 @@ Writes four files next to this script:
     python3 docs/images/gen_social_preview.py --svg-only
 
 The convergence curves are the node voltages of the two-resistor divider in
-README Fig. 2 (docs/00-readme-figures.en.md). Change both together.
+README Fig. 4 (docs/00-readme-figures.en.md). Change both together.
 
 The PNG is rendered by headless Chrome (google-chrome or chromium on PATH,
 or the CHROME environment variable). Fonts: Noto Sans CJK JP, DejaVu Sans Mono.
@@ -43,7 +43,7 @@ EDGE = "#3a5670"
 JP = "'Noto Sans CJK JP', sans-serif"
 MONO = "'DejaVu Sans Mono', monospace"
 
-# Node voltages per tick, README Fig. 2 (ticks 0..10).
+# Node voltages per tick, README Fig. 4 (ticks 0..10).
 N1 = [
     0.0,
     0.476190,

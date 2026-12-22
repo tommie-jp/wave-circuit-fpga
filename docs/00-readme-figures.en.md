@@ -8,7 +8,7 @@ The Japanese version is [00-READMEの図.md](00-READMEの図.md). Change both to
 
 ```circuit
 # Schematic (tommie-fence circuit fence)
-title: Fig. 1 The example circuit (a two-resistor divider)
+title: Fig. 2 The example circuit (a two-resistor divider)
 parts:
   Vs: vsource 1,3 1,5 1
   Rs: resistor 1,2 3,2 50
@@ -31,7 +31,7 @@ style:
 
 ```graph
 # Graph (tommie-fence graph fence)
-title: Fig. 2 Node voltages settle within 10 ticks
+title: Fig. 4 Node voltages settle within 10 ticks
 lang: en
 x: Ticks 0..10
 y: Voltage V 0..1.2
@@ -72,7 +72,7 @@ notes:
 
 ```circuit
 # Schematic (tommie-fence circuit fence)
-title: Fig. 3 Diode detector
+title: Fig. 5 Diode detector
 parts:
   Vs: sine 1,3 1,5
   Rs: resistor 1,2 3,2 50
@@ -95,7 +95,7 @@ style:
 
 ```graph
 # Graph (tommie-fence graph fence)
-title: Fig. 4 Detector output matches LTspice within 9.5 mV
+title: Fig. 6 Detector output matches LTspice within 9.5 mV
 lang: en
 x: Time ms 0..3
 y: Voltage V -2..2

@@ -62,7 +62,7 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
   - `docs/out/` — メモの回路図とグラフを描いた SVG。GitHub で図を見せるためにコミットする
   - `docs/images/` — リポジトリのサムネ (GitHub の Social preview と README の頭の絵)。
     `gen_social_preview.py` が英語と日本語の SVG と PNG を書く (headless Chrome で焼く)。
-    収束の曲線は README の図2 と同じ値なので、図2 を直したらこちらも直す
+    収束の曲線は README の図4 と同じ値なので、図4 を直したらこちらも直す
 - `scripts/figures.py` — `docs/` のフェンス (回路図・グラフ・オシロスコープの画面) を SVG に描き、フェンスの 1 行目に名札のコメント、フェンスの直後に画像の行を書く
 - `.github/workflows/ci.yml` — テストと ruff (Python 3.11 と 3.12)。テストはコアの数だけ並列に回す。
   Markdown と図 (`docs/out/`・`docs/images/`) だけを直したときは回らない (テストが読むのは `docs/` の CSV だけ)。図は描き直さない
