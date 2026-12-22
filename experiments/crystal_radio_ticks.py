@@ -59,8 +59,10 @@ def main() -> None:
         print(
             f"ticks {ticks:2d}: float {floating_text}"
             f"  integer {np.abs(fixed.output - reference).max() * 1e3:9.3f} mV"
-            f"  {fixed.bits_used:.1f} bits (word {fmt.word_bits},"
-            f" overflowed {fixed.overflowed(fmt)})",
+            f"  {fixed.bits_used:.1f} bits (waves {fmt.word_bits},"
+            f" states {fmt.word_bits + fmt.state_extra_bits};"
+            f" fits {fixed.fits_registers(fmt)},"
+            f" diode left its table {fixed.diode_left_the_table(fmt)})",
             flush=True,
         )
 

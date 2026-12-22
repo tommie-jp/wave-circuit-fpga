@@ -1,6 +1,6 @@
-"""Synthesizes and places the one-resistor circuits for the Tang Nano 20K and prints
-what they use and how fast nextpnr says they run (docs/04). Nothing is written to a
-board. Needs yosys and nextpnr-himbaechel on the PATH.
+"""Synthesizes and places some linear circuits for the Tang Nano 20K and prints what
+they use and how fast nextpnr says they run (docs/04). Nothing is written to a board.
+Needs yosys and nextpnr-himbaechel on the PATH.
 
     python -m experiments.rtl_resources
 """
@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from wavesim.fixture import part, series_fixture, shunt_fixture
+from wavesim.netlist import BRIDGE, GROUND, LC_LOWPASS_5, TWIN_T, Netlist, pins_of
 from wavesim.verilog import verilog_of
 
 RTL = Path(__file__).resolve().parents[1] / "rtl"
@@ -22,9 +23,21 @@ DEVICE = "GW2AR-LV18QN88C8/I7"
 FAMILY = "GW2A-18C"
 CLOCK_MHZ = 27  # the crystal of the board
 REPORTED = ("LUT4", "ALU", "DFF", "MULT18X18", "MULT9X9")
+
+
+def _of(fixture) -> tuple[Netlist, int]:
+    return fixture.net, fixture.output_node
+
+
+# name -> (netlist, observed node)
 CIRCUITS = {
-    "series 1k": series_fixture(part("R", 1e3)),
-    "shunt 1k": shunt_fixture(part("R", 1e3)),
+    "series R": _of(series_fixture(part("R", 1e3))),
+    "shunt R": _of(shunt_fixture(part("R", 1e3))),
+    "series C": _of(series_fixture(part("C", 1.59e-6))),
+    "series L": _of(series_fixture(part("L", 15.9e-3))),
+    "bridge": (BRIDGE, 2),
+    "LC low-pass": (LC_LOWPASS_5, 3),
+    "twin-T": (TWIN_T, 4),
 }
 
 
@@ -67,10 +80,11 @@ def main() -> None:
     missing = [tool for tool in TOOLS if shutil.which(tool) is None]
     if missing:
         raise SystemExit(f"not on the PATH: {', '.join(missing)}")
-    for name, fixture in CIRCUITS.items():
-        verilog = verilog_of(fixture.net, fixture.output_node, ticks=2)
+    for name, (net, node) in CIRCUITS.items():
+        pins = sum(pin != GROUND for element in net for pin in pins_of(element))
+        verilog = verilog_of(net, node, ticks=2)
         with tempfile.TemporaryDirectory() as work:
-            print(f"{name:10s} {summary(place(verilog, Path(work)))}")
+            print(f"{name:12s} pins {pins:2d}  {summary(place(verilog, Path(work)))}", flush=True)
 
 
 if __name__ == "__main__":

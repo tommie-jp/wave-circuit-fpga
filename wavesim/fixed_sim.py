@@ -28,6 +28,9 @@ NetForm = Literal["sum", "difference"]
 
 PART_SHIFT_BITS = 2  # divide by 4: valid only when link resistance = port resistance / 2
 _MAX_CAPACITOR_LINK_SHIFT = 4
+# a state may be this much wider than a wave: beyond it the waves of its own part no
+# longer fit (a part sends about a quarter of its state)
+_MAX_STATE_EXTRA_BITS = 2
 _NET_GUARD_BITS = 6  # the difference form keeps these below the LSB until its last shift
 _MAX_INT64_BITS = 62
 
@@ -53,6 +56,10 @@ class FixedFormat:
     difference of two waves, so it needs 2 bits more than a wave: 26 bits = +-32 V).
     diode_step_bits: the table has one entry every 2**diode_step_bits LSB (14 = 15.6 mV,
     4097 entries; 12 = 3.9 mV, 16385 entries).
+
+    state_extra_bits: the register a capacitor or inductor keeps its state in is this much
+    wider than a wave (2: +-32 V). An inductor's state swings far beyond the node voltages.
+    It changes no answer; :meth:`FixedResult.fits_registers` and the Verilog use it.
     """
 
     word_bits: int = 24
@@ -63,6 +70,7 @@ class FixedFormat:
     net_form: NetForm = "sum"
     diode_seen_bits: int = 26
     diode_step_bits: int = 14
+    state_extra_bits: int = 2
 
     def __post_init__(self) -> None:
         if not 0 < self.frac_bits < self.word_bits:
@@ -77,6 +85,8 @@ class FixedFormat:
             raise ValueError("need 0 < diode_step_bits < diode_seen_bits - 1")
         if self.diode_seen_bits + self.diode_step_bits > _MAX_INT64_BITS:
             raise ValueError("diode_seen_bits + diode_step_bits does not fit the int64 model")
+        if not 0 <= self.state_extra_bits <= _MAX_STATE_EXTRA_BITS:
+            raise ValueError(f"need 0 <= state_extra_bits <= {_MAX_STATE_EXTRA_BITS}")
 
     @property
     def capacitor_link_scale(self) -> float:
@@ -94,6 +104,9 @@ class FixedResult:
     transistor_bits: Mapping[str, int] = field(default_factory=dict)
     # Newton steps a transistor took on one tick -> how many times (all transistors)
     newton_steps: Mapping[int, int] = field(default_factory=dict)
+    wave_magnitude: int = 0  # largest |wave| after any tick (not only the last), in LSB
+    state_magnitude: int = 0  # largest |state| of a capacitor or inductor, in LSB
+    source_range: tuple[int, int] = (0, 0)  # smallest and largest source word, in LSB
 
     @property
     def bits_used(self) -> float:
@@ -101,6 +114,19 @@ class FixedResult:
 
     def overflowed(self, fmt: FixedFormat) -> bool:
         return self.peak_magnitude >= 1 << (fmt.word_bits - 1)
+
+    def fits_registers(self, fmt: FixedFormat) -> bool:
+        """Every source and every wave fitted its word (waves on every tick) and every
+        state its wider register, so hardware with those widths computes the same."""
+        wave_limit = 1 << (fmt.word_bits - 1)
+        state_limit = wave_limit << fmt.state_extra_bits
+        lowest, highest = self.source_range
+        return (
+            -wave_limit <= lowest
+            and highest < wave_limit
+            and self.wave_magnitude < wave_limit
+            and self.state_magnitude < state_limit
+        )
 
     def diode_left_the_table(self, fmt: FixedFormat) -> bool:
         """A diode saw a voltage beyond its table and got the answer of the table's end."""
@@ -252,19 +278,24 @@ def simulate_fixed(
     waves = start
     state = np.zeros(network.part_count, np.int64)
     output = np.zeros(sample_count)
-    peak = seen_peak = 0
+    peak = seen_peak = wave_peak = state_peak = 0
+    source_low = source_high = 0
     for n in range(sample_count):
         volts = source_voltages(network.kinds, input_signal(n))
         source = np.round(volts * one_volt).astype(np.int64)
+        source_low = min(source_low, int(source.min(initial=0)))
+        source_high = max(source_high, int(source.max(initial=0)))
         sources = np.select([is_v, is_c, is_l], [source, state, -state], default=0)
         if cold_start:
             waves = start
         for _ in range(ticks):
             seen_peak = max(seen_peak, int(np.abs(_seen(waves.parts))[is_diode].max(initial=0)))
             waves, node_v = _tick(parts, waves, sources, fmt)
+            wave_peak = max(wave_peak, _largest(waves))
         state = np.where(is_c | is_l, _next_state(parts, waves.parts, sources, fmt), 0)
         output[n] = node_v[observe_node] / one_volt
-        peak = max(peak, _largest(waves), int(np.abs(state).max(initial=0)))
+        state_peak = max(state_peak, int(np.abs(state).max(initial=0)))
+        peak = max(peak, _largest(waves), state_peak)
     bits: dict[str, int] = {}
     steps: dict[int, int] = {}
     for transistor in parts.transistors:
@@ -272,7 +303,17 @@ def simulate_fixed(
             bits[name] = max(bits.get(name, 0), width)
         for taken, count in transistor.step_counts.items():
             steps[taken] = steps.get(taken, 0) + count
-    return FixedResult(output, peak, _largest(waves), seen_peak, bits, dict(sorted(steps.items())))
+    return FixedResult(
+        output,
+        peak,
+        _largest(waves),
+        seen_peak,
+        bits,
+        dict(sorted(steps.items())),
+        wave_peak,
+        state_peak,
+        (source_low, source_high),
+    )
 
 
 def _largest(waves: _Waves) -> int:
