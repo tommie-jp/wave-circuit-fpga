@@ -363,7 +363,7 @@ VS Code に tommie-fence の拡張 ([Releases](https://github.com/tommie-jp/tomm
 | [10 回路を書き換えられる FPGA の作り方の検討](docs/10-回路を書き換えられるFPGAの作り方の検討.md) | 合成し直さずに回路を書き換える作り方の比較 | [English](docs/10-fpga-with-rewritable-circuits.en.md) |
 | [11 部品ごとの計算方法で tick を減らす](docs/11-部品ごとの計算方法でtickを減らす.md) | 部品が自分の情報だけで決める係数と、8 回路での tick 数 | [English](docs/11-fewer-ticks-with-per-part-rules.en.md) |
 | [12 実機のリアルタイム動作を JTAG で確かめる方法](docs/12-実機のリアルタイム動作をJTAGで確かめる方法.md) | 外に回路をつながずに、実時間で動いていることを JTAG で確かめる方法と、自動テスト (線形とダイオードの回路は実機で確認) | [English](docs/12-checking-real-time-operation-over-jtag.en.md) |
-| [13 部品 1 個から中波ラジオまでのテストの方針](docs/13-部品1個から中波ラジオまでのテストの方針.md) | 部品 1 個の仮想 VNA テストから段を踏む順番と、LTspice・モデル・FPGA の比べ方 (方針。FPGA では未検証) | [English](docs/13-test-plan-from-single-parts-to-the-am-radio.en.md) |
+| [13 部品 1 個から中波ラジオまでのテストの方針](docs/13-部品1個から中波ラジオまでのテストの方針.md) | 部品 1 個の仮想 VNA テストから段を踏む順番と、LTspice・モデル・FPGA の比べ方 (線形とダイオードの回路は FPGA で突き合わせた) | [English](docs/13-test-plan-from-single-parts-to-the-am-radio.en.md) |
 
 ## ライセンス
 
