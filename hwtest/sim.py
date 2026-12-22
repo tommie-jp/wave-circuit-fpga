@@ -20,7 +20,7 @@ def sim_command(
     top.write_text(top_verilog(design, broken), encoding="utf-8")
     circuit.write_text(circuit_verilog(design, broken), encoding="utf-8")
     sources = [
-        *(RTL / name for name in ("wave_part.v", "wave_net.v", "wave_meter.v", "meter_tb.v")),
+        *(RTL / name for name in (*design.rtl_files, "meter_tb.v")),
         top,
         circuit,
         workbook / JTAG_BUS,

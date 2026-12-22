@@ -1,4 +1,4 @@
-"""Synthesizes and places some linear circuits for the Tang Nano 20K and prints what
+"""Synthesizes and places some circuits for the Tang Nano 20K and prints what
 they use and how fast nextpnr says they run (docs/04). Nothing is written to a board.
 Needs yosys and nextpnr-himbaechel on the PATH.
 
@@ -14,7 +14,20 @@ import tempfile
 from pathlib import Path
 
 from wavesim.fixture import part, series_fixture, shunt_fixture
-from wavesim.netlist import BRIDGE, GROUND, LC_LOWPASS_5, TWIN_T, Netlist, pins_of
+from wavesim.netlist import (
+    BRIDGE,
+    CLIPPER,
+    CRYSTAL_RADIO,
+    DEFAULT_SAMPLE_RATE_HZ,
+    DETECTOR,
+    DOUBLER,
+    GROUND,
+    LC_LOWPASS_5,
+    SUPERHET_SAMPLE_RATE_HZ,
+    TWIN_T,
+    Netlist,
+    pins_of,
+)
 from wavesim.verilog import verilog_of
 
 RTL = Path(__file__).resolve().parents[1] / "rtl"
@@ -22,7 +35,7 @@ TOOLS = ("yosys", "nextpnr-himbaechel")
 DEVICE = "GW2AR-LV18QN88C8/I7"
 FAMILY = "GW2A-18C"
 CLOCK_MHZ = 27  # the crystal of the board
-REPORTED = ("LUT4", "ALU", "DFF", "MULT18X18", "MULT9X9")
+REPORTED = ("LUT4", "ALU", "DFF", "MULT18X18", "MULT9X9", "BSRAM")
 
 
 def _of(fixture) -> tuple[Netlist, int]:
@@ -38,7 +51,13 @@ CIRCUITS = {
     "bridge": (BRIDGE, 2),
     "LC low-pass": (LC_LOWPASS_5, 3),
     "twin-T": (TWIN_T, 4),
+    "detector": (DETECTOR, 2),
+    "clipper": (CLIPPER, 2),
+    "doubler": (DOUBLER, 3),
+    "crystal radio": (CRYSTAL_RADIO, 2),
 }
+# samples of the circuit a second, where it is not DEFAULT_SAMPLE_RATE_HZ
+SAMPLE_RATES = {"crystal radio": SUPERHET_SAMPLE_RATE_HZ}
 
 
 def _run(command: list[str]) -> str:
@@ -53,7 +72,10 @@ def place(verilog: str, work: Path) -> str:
     circuit = work / "wave_circuit.v"
     circuit.write_text(verilog, encoding="utf-8")
     netlist = work / "netlist.json"
-    sources = [RTL / "wave_part.v", RTL / "wave_net.v", RTL / "pnr_wrap.v", circuit]
+    modules = ["wave_part.v", "wave_net.v", "pnr_wrap.v"]
+    if "wave_diode #(" in verilog:
+        modules.append("wave_diode.v")
+    sources = [*(RTL / name for name in modules), circuit]
     synth = f"synth_gowin -family gw2a -top pnr_wrap -json {netlist}"
     _run(["yosys", "-q", "-p", synth, *map(str, sources)])
     return _run(
@@ -82,7 +104,8 @@ def main() -> None:
         raise SystemExit(f"not on the PATH: {', '.join(missing)}")
     for name, (net, node) in CIRCUITS.items():
         pins = sum(pin != GROUND for element in net for pin in pins_of(element))
-        verilog = verilog_of(net, node, ticks=2)
+        rate = SAMPLE_RATES.get(name, DEFAULT_SAMPLE_RATE_HZ)
+        verilog = verilog_of(net, node, ticks=2, sample_rate_hz=rate)
         with tempfile.TemporaryDirectory() as work:
             print(f"{name:12s} pins {pins:2d}  {summary(place(verilog, Path(work)))}", flush=True)
 

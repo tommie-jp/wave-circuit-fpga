@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import IntEnum, IntFlag
 
-from .design import SAMPLE_RATE_HZ, Design
+from .design import CLOCK_HZ, SAMPLE_RATE_HZ, Design
 from .expect import Expected
 
 CTRL_RESTART = 1
@@ -170,8 +170,9 @@ def _memory(link, depth: int) -> tuple[int, ...]:
 
 
 def judge(reading: Reading, expected: Expected) -> list[Check]:
-    """Real time means: the strobe is as designed, every sample ends in time, and the
-    outputs at that speed are those of the integer model, bit for bit."""
+    """A pass means: the strobe is as designed, every sample ends in time, and the outputs
+    at that speed are those of the integer model, bit for bit. It is real time only where
+    the strobe is the circuit's sample rate (not for the crystal radio)."""
     s = reading.snapshot
     want_clocks = clocks_at(s.samples, expected.step, expected.mod)
     checks = [
@@ -184,8 +185,9 @@ def judge(reading: Reading, expected: Expected) -> list[Check]:
         _first_outputs(reading.words, expected.words),
     ]
     if reading.rate_hz is not None:
-        ok = abs(reading.rate_hz / SAMPLE_RATE_HZ - 1) <= RATE_TOLERANCE
-        want = f"{SAMPLE_RATE_HZ} +-{RATE_TOLERANCE:.0%}"
+        strobe_hz = CLOCK_HZ * expected.step / expected.mod
+        ok = abs(reading.rate_hz / strobe_hz - 1) <= RATE_TOLERANCE
+        want = f"{strobe_hz:.0f} +-{RATE_TOLERANCE:.0%}"
         checks.append(Check("rate", ok, f"{reading.rate_hz:.0f}", want))
     return checks
 

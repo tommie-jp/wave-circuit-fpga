@@ -18,8 +18,8 @@ import numpy as np
 import pytest
 
 from hwtest import run
-from hwtest.design import BROKEN, CIRCUITS, Design, circuit_verilog, design_of, top_verilog
-from hwtest.expect import expected_of, source_words
+from hwtest.design import CIRCUITS, Design, circuit_verilog, design_of, top_verilog
+from hwtest.expect import expected_of
 from hwtest.meter import (
     CannotMeasure,
     Check,
@@ -31,8 +31,10 @@ from hwtest.meter import (
     measure,
 )
 from hwtest.sim import sim_command
+from hwtest.source import Am, Noise
 from hwtest.workbook import find_workbook, load_tools
 from wavesim.fixed_sim import simulate_fixed
+from wavesim.signals import crystal_radio_input
 
 SAMPLES = 200
 BUILD_MARK = 0x1234ABCD
@@ -52,8 +54,9 @@ def quick(name: str) -> Design:
 class FakeMeter:
     """A healthy rtl/wave_meter.v in Python, until a fault is asked for."""
 
-    def __init__(self, design, expected, *, rate_hz=48_000.0, **faults):
-        self.design, self.expected, self.rate_hz, self.faults = design, expected, rate_hz, faults
+    def __init__(self, design, expected, *, rate_hz=None, **faults):
+        self.design, self.expected, self.faults = design, expected, faults
+        self.rate_hz = design.strobe_hz if rate_hz is None else rate_hz
         self.seconds = 0.0
         self.index = 0
 
@@ -122,18 +125,105 @@ def failed(checks) -> set[str]:
     return {check.name for check in checks if not check.ok}
 
 
-def test_source_is_the_same_every_time_and_stays_within_half_a_volt():
-    words = source_words(1000)
+def test_noise_is_the_same_every_time_and_stays_within_half_a_volt():
+    words = Noise(20).words(1000)
 
-    assert np.array_equal(words, source_words(1000))
+    assert np.array_equal(words, Noise(20).words(1000))
     assert -(1 << 19) <= words.min() < -(1 << 18)
     assert (1 << 18) < words.max() < (1 << 19)
     assert len(set(words.tolist())) > 990
 
 
+def test_a_diode_gets_four_times_the_noise_of_a_linear_circuit():
+    assert design_of("bridge").source == Noise(20)  # +-0.5 V
+    assert design_of("detector").source == Noise(22)  # +-2 V, or it hardly conducts
+
+
+def test_the_am_source_is_the_signal_of_the_crystal_radio():
+    words = design_of("crystal-radio").source.words(8000)  # 0.4 ms, two cycles of the tone
+    volts = [crystal_radio_input(n) for n in range(8000)]
+
+    assert words[0] == 0
+    # its sine table has 1024 steps a turn
+    assert np.abs(words / (1 << 20) - volts).max() < 0.01
+
+
+def test_the_radio_is_strobed_far_slower_than_it_samples():
+    design = design_of("crystal-radio")
+
+    assert design.sample_rate_hz == 20e6
+    assert design.strobe_hz == 27e6 / 72  # 32 ticks of 2 clocks, and 8 to spare
+    assert ".BLINK_SAMPLES(187500)" in top_verilog(design)  # LED0 still changes twice a second
+    assert ".BLINK_SAMPLES(24000)" in top_verilog(design_of("bridge"))
+
+
+def test_a_diode_circuit_takes_two_clocks_a_tick():
+    assert expected_of(quick("detector"), 10).busy == 12  # 5 ticks x 2, the store and `done`
+    assert replace(design_of("detector"), ticks=279).ticks == 279
+    with pytest.raises(ValueError, match="sample period"):
+        replace(design_of("detector"), ticks=280)
+
+
+def test_the_rate_is_judged_against_the_strobe_of_the_design():
+    design = replace(design_of("crystal-radio", ticks=5), depth=64)
+    expected = expected_of(design, SAMPLES)
+
+    assert failed(read_fake(design, expected, rate_hz=design.strobe_hz)) == set()
+    assert failed(read_fake(design, expected, rate_hz=48_000.0)) == {"rate"}
+
+
+# the source module of the board against the words Python expects
+SOURCE_BENCH = """
+`timescale 1ns / 1ps
+module source_tb;
+    reg clk = 1'b0;
+    always #5 clk = ~clk;
+    reg rst = 1'b1, advance = 1'b0;
+    wire signed [23:0] source_next;
+%s
+    integer n;
+    initial begin
+        @(negedge clk); rst = 1'b0;
+        repeat (4) @(negedge clk);
+        for (n = 0; n < 300; n = n + 1) begin
+            $display("%%0d", source_next);
+            advance = 1'b1; @(negedge clk); advance = 1'b0;
+            repeat (4) @(negedge clk);
+        end
+        $finish(0);
+    end
+endmodule
+%s
+"""
+
+
+@pytest.mark.skipif(shutil.which("iverilog") is None, reason="iverilog is not installed")
+@pytest.mark.parametrize(
+    "source",
+    [Noise(20), Noise(22), Am(594e3, 5e3, 20e6), Am(594e3, 200e3, 20e6)],
+    ids=["noise 20", "noise 22", "am", "am fast tone"],  # the fast tone moves within 300 samples
+)
+def test_the_source_module_makes_the_words_python_expects(source, tmp_path):
+    bench = tmp_path / "source_tb.v"
+    bench.write_text(SOURCE_BENCH % (source.instance(24), source.tables()), encoding="utf-8")
+    module = Path(__file__).resolve().parents[1] / "rtl" / source.rtl
+    out = tmp_path / "source"
+    built = subprocess.run(
+        ["iverilog", "-g2012", "-o", str(out), str(module), str(bench)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert built.returncode == 0, built.stderr
+
+    ran = subprocess.run(["vvp", "-N", str(out)], capture_output=True, text=True, timeout=60)
+
+    assert [int(x) for x in ran.stdout.split()] == source.words(300).tolist()
+
+
 def test_expectation_is_what_the_integer_model_says(bridge):
     design, expected = bridge
-    words = source_words(SAMPLES)
+    words = Noise(20).words(SAMPLES)
 
     result = simulate_fixed(
         design.net, lambda n: words[n] / (1 << 20), SAMPLES, ticks=5, observe_node=design.node
@@ -197,12 +287,20 @@ def test_every_circuit_has_an_id_that_fits_two_registers(name):
     assert design.id_value < 1 << 64
 
 
-def test_each_broken_design_differs_from_the_healthy_one():
-    design = design_of("bridge")
+@pytest.mark.parametrize("name", ["bridge", "detector"])
+def test_each_broken_design_differs_from_the_healthy_one(name):
+    design = design_of(name)
     healthy = circuit_verilog(design), top_verilog(design)
 
-    for broken in BROKEN:
+    for broken in design.broken_kinds:
         assert (circuit_verilog(design, broken), top_verilog(design, broken)) != healthy, broken
+
+
+def test_only_a_circuit_with_a_diode_has_a_table_to_get_wrong():
+    assert "table" in design_of("detector").broken_kinds
+    assert "table" not in design_of("bridge").broken_kinds
+    with pytest.raises(ValueError, match="no diode"):
+        circuit_verilog(design_of("bridge"), "table")
 
 
 @pytest.mark.parametrize(("design", "most"), [("board", 558), ("simulation", 44)])
@@ -294,12 +392,13 @@ module led_tb;
     reg clk = 1'b0;
     always #5 clk = ~clk;
     reg done = 1'b0;
-    wire led, rst, start;
+    wire led, rst, start, advance;
     wire signed [23:0] source;
     wire [31:0] rdata;
     wave_meter #(.BLINK_SAMPLES(3), .ALIVE_CLOCKS(20)) u (
         .clk(clk), .addr(7'd0), .we(1'b0), .wdata(32'd0), .rdata(rdata), .rst(rst),
-        .start(start), .source(source), .done(done), .out(27'sd0), .led(led));
+        .start(start), .source(source), .advance(advance), .source_next(24'sd0),
+        .done(done), .out(27'sd0), .led(led));
 
     task sample;
         begin
@@ -367,20 +466,36 @@ def test_the_strobe_of_the_board_passes_too(tmp_path):
 
 
 @needs_simulation
-@pytest.mark.parametrize("name", ["bridge", "series-l", "twin-t"])
+@pytest.mark.parametrize(
+    "name", ["bridge", "series-l", "twin-t", "detector", "doubler", "crystal-radio"]
+)
 def test_the_simulated_board_passes(name, tmp_path):
     assert failed(simulate(quick(name), None, tmp_path)) == set()
 
 
 @needs_simulation
 @pytest.mark.parametrize(
-    ("broken", "names"),
+    ("circuit", "broken", "names"),
     [
-        ("coef", {"crc", "first outputs"}),
-        ("ticks", {"late", "busy clocks"}),
-        ("rate", {"clocks"}),
+        ("bridge", "coef", {"crc", "first outputs"}),
+        ("bridge", "ticks", {"late", "busy clocks"}),
+        ("bridge", "rate", {"clocks"}),
+        ("detector", "ticks", {"late", "busy clocks"}),
+        ("detector", "table", {"crc", "first outputs"}),
     ],
-    ids=BROKEN,
+    ids=["coef", "ticks", "rate", "diode ticks", "table"],
 )
-def test_each_broken_board_fails_where_it_should(broken, names, tmp_path):
-    assert failed(simulate(quick("bridge"), broken, tmp_path)) >= names
+def test_each_broken_board_fails_where_it_should(circuit, broken, names, tmp_path):
+    assert failed(simulate(quick(circuit), broken, tmp_path)) >= names
+
+
+def test_a_circuit_without_a_diode_is_not_asked_to_break_its_table(runner, monkeypatch, tmp_path):
+    def never(*_):
+        raise AssertionError("the run started")
+
+    monkeypatch.setattr(run, "_in_simulation", never)
+    with pytest.raises(SystemExit) as stopped:
+        run.main(["bridge", "--sim", "--broken", "table"])
+
+    assert stopped.value.code == 2
+    assert not (tmp_path / "records").exists()  # refused, not "cannot measure"

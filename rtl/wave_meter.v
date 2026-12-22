@@ -1,8 +1,9 @@
-// Measures a wave_circuit while it runs in real time (docs/12).
+// Measures a wave_circuit while it runs (docs/12).
 //
-// It starts one sample every MOD/STEP clocks, feeds it a pseudo-random source word, and
-// counts, sums and stores what comes out. It never says pass or fail: the PC reads the
-// numbers over JTAG and compares them with the integer model (hwtest/meter.py).
+// It starts one sample every MOD/STEP clocks, gives it the word of a source module
+// (wave_noise or wave_am), and counts, sums and stores what comes out. It never says pass
+// or fail: the PC reads the numbers over JTAG and compares them with the integer model
+// (hwtest/meter.py).
 //
 // Registers (the addresses of hwtest/meter.py):
 //   0 BUILD, 1 ID high, 2 ID low
@@ -26,10 +27,8 @@ module wave_meter #(
     parameter STEP = 2,                     // a sample every MOD/STEP clocks:
     parameter MOD = 1125,                   //   27 MHz x 2 / 1125 = 48 kHz
     parameter DEPTH = 1024,                 // samples kept for reading back, a power of 2
-    parameter SOURCE_BITS = 20,             // the source is within +-2^(SOURCE_BITS-1)
     parameter BLINK_SAMPLES = 24_000,       // `led` changes after this many (0.5 s)
     parameter ALIVE_CLOCKS = 2_700_000,     // dark this long after the last sample (0.1 s)
-    parameter [31:0] SEED = 32'h2545F491,
     parameter [31:0] BUILD = 32'd0,
     parameter [63:0] ID = 64'd0
 ) (
@@ -40,9 +39,12 @@ module wave_meter #(
     input  wire        [31:0]   wdata,
     output reg         [31:0]   rdata,
     // the circuit
-    output wire                 rst,
+    output wire                 rst,        // clears the source module too
     output reg                  start,
     output reg  signed [W-1:0]  source,
+    // the source module
+    output wire                 advance,    // `source_next` is taken on this clock
+    input  wire signed [W-1:0]  source_next,
     input  wire                 done,
     input  wire signed [OW-1:0] out,
     output wire                 led
@@ -58,7 +60,7 @@ module wave_meter #(
     wire [PW:0]  phase_sum = phase + STEP;
     wire         strobe = phase_sum >= MOD;
 
-    reg [31:0] clocks = 0, lfsr = SEED, samples = 0, late = 0, busy_count = 0, busy_max = 0;
+    reg [31:0] clocks = 0, samples = 0, late = 0, busy_count = 0, busy_max = 0;
     reg [31:0] crc = 32'hFFFFFFFF, crc_end = 0, mem_start = 0;
     reg [5:0]  crc_bits = 0;
     reg        busy = 1'b0, mem_full = 1'b0, snap_pending = 1'b0;
@@ -66,15 +68,8 @@ module wave_meter #(
     reg signed [31:0] last_out = 0, snap_out = 0;
     initial begin start = 1'b0; source = 0; end
 
-    function [31:0] xorshift(input [31:0] x);
-        reg [31:0] y;
-        begin
-            y = x ^ (x << 13);
-            y = y ^ (y >> 17);
-            xorshift = y ^ (y << 5);
-        end
-    endfunction
-    wire [31:0] lfsr_next = xorshift(lfsr);
+    // a sample starts on its strobe unless the one before is still running
+    assign advance = !restart && strobe && !(busy && !done);
 
     reg [$clog2(ALIVE_CLOCKS + 1)-1:0] alive_left = 0;
     wire alive = alive_left != 0;
@@ -104,7 +99,6 @@ module wave_meter #(
             restart <= 1'b0;
             phase <= 0;
             clocks <= 0;
-            lfsr <= SEED;
             samples <= 0;
             late <= 0;
             busy <= 1'b0;
@@ -157,12 +151,11 @@ module wave_meter #(
                     snap_late <= late;
                     snap_out <= last_out;
                 end
-                if (busy && !done) begin
+                if (!advance) begin
                     late <= late + 1;       // this sample is lost
                 end else begin
                     start <= 1'b1;
-                    source <= $signed(lfsr_next[31:32-SOURCE_BITS]);
-                    lfsr <= lfsr_next;
+                    source <= source_next;
                     busy <= 1'b1;
                     busy_count <= 0;        // counts from `start` to `done`
                 end

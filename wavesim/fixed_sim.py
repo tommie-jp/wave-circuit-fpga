@@ -364,13 +364,14 @@ def _next_state(
     return seen - back
 
 
-def _diode_answer(parts: _Parts, seen: np.ndarray, fmt: FixedFormat) -> np.ndarray:
-    """Table entry below ``seen`` plus the straight line to the next one."""
+def diode_answer(table: np.ndarray, seen: np.ndarray, fmt: FixedFormat) -> np.ndarray:
+    """What a diode with this :func:`diode_table` sends when it sees ``seen`` (LSB): the
+    entry below plus the straight line to the next one."""
     span = 1 << (fmt.diode_seen_bits - 1)
     offset = np.clip(seen, -span, span - 1) + span
     index = offset >> fmt.diode_step_bits
     part_of_step = offset & ((1 << fmt.diode_step_bits) - 1)
-    low, high = parts.table[index], parts.table[index + 1]
+    low, high = table[index], table[index + 1]
     return low + shift_right((high - low) * part_of_step, fmt.diode_step_bits, fmt.rounding)
 
 
@@ -387,7 +388,7 @@ def _tick(
     drop = shift_right((seen - sources) * ((1 << (j + 1)) - 1), j + PART_SHIFT_BITS, fmt.rounding)
     if parts.is_diode.any():
         drop = np.where(
-            parts.is_diode, _diode_answer(parts, np.where(parts.is_diode, seen, 0), fmt), drop
+            parts.is_diode, diode_answer(parts.table, np.where(parts.is_diode, seen, 0), fmt), drop
         )
     to_nets = np.stack([waves.parts[:, 0] - drop, waves.parts[:, 1] + drop], axis=1)
     q_to_nets, junctions = _transistors_tick(parts, waves)

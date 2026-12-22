@@ -1,9 +1,9 @@
 # CLAUDE.md
 
 部品ごとの小さなシミュレータを波でつないで電子回路を動かす、FPGA リアルタイム回路エミュレータ。
-いまあるのは、方式を確かめるための Python の参照モデルと、線形の回路 (電圧源・R・C・L) の Verilog。
+いまあるのは、方式を確かめるための Python の参照モデルと、2 ピンの部品の回路 (電圧源・R・C・L・ダイオード) の Verilog。
 Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違わないことを合格の条件にする。
-実機 (Tang Nano 20K) で実時間に動かし、JTAG で確かめる仕組みは `hwtest/` にある (線形の 7 回路は実機で一致した。docs/12)。
+実機 (Tang Nano 20K) で実時間に動かし、JTAG で確かめる仕組みは `hwtest/` にある (線形の 7 回路とダイオードの 4 回路は実機で一致した。docs/12)。
 実機に書く回路は LED0 を点滅させ、動いていることを目で分かるようにする。
 
 **公開リポジトリ**。機密情報・他の private プロジェクトの名前・個人的な判断の経緯は書かない
@@ -41,13 +41,15 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
   - `fixture.py` — 仮想 VNA の治具 (R・C・L を直列と並列に組んだ DUT を、同じ抵抗 Z0 の信号源と負荷の間に直列か並列に入れる)、
     S21・S11 の式、正弦波の応答から S21・S11 を読む関数
   - `ac_reference.py` — 線形の回路を周波数領域で解く計算 (複素数の節点方程式)。答え合わせ専用
-  - `verilog.py` — ネットリストから回路の Verilog (最上位の `wave_circuit`) を作る。係数は整数のモデルの物をそのまま使う。
-    いま書けるのは電圧源・R・C・L で、ダイオードとトランジスタは断る。1 tick が 1 クロックで、サンプルの終わりの 1 クロックで C と L の状態をしまう
-- `rtl/` — Verilog。`wave_part.v` (2 ピンの部品) と `wave_net.v` (ネット) を、`wavesim/verilog.py` が作る回路がつなぐ。
+  - `verilog.py` — ネットリストから回路の Verilog (最上位の `wave_circuit`) を作る。係数とダイオードの表は整数のモデルの物をそのまま使う。
+    いま書けるのは電圧源・R・C・L・ダイオードで、トランジスタは断る。1 tick は 1 クロック (ダイオードのある回路は、表を読む分を足して 2 クロック)。
+    サンプルの終わりの 1 クロックで C と L の状態をしまう
+- `rtl/` — Verilog。`wave_part.v` (2 ピンの部品)・`wave_diode.v` (ダイオード)・`wave_net.v` (ネット) を、`wavesim/verilog.py` が作る回路がつなぐ。
   `wave_tb.v` はテストベンチ。`pnr_wrap.v` と `pnr_wrap.cst` は配置配線して大きさと速さを測るためだけの包み (実機で動かす物ではない)。
-  `wave_meter.v` は実機の計測の回路 (48 kHz の合図と擬似乱数の入力を作り、クロック・遅れ・出力の CRC を数え、LED0 を点滅させる。docs/12)、
+  `wave_meter.v` は実機の計測の回路 (サンプルの合図を作り、クロック・遅れ・出力の CRC を数え、LED0 を点滅させる。docs/12)、
+  `wave_noise.v` (擬似乱数) と `wave_am.v` (ゲルマラジオに入れる AM の波) はその入力を作る。
   `meter_tb.v` はそのテストベンチ、`meter.cst` は実機のピン
-- `hwtest/` — 実機 (またはシミュレーション) で計測して合否を決める。`design.py` が載せる回路と最上位の Verilog、`expect.py` が整数のモデルの期待値、
+- `hwtest/` — 実機 (またはシミュレーション) で計測して合否を決める。`design.py` が載せる回路と最上位の Verilog、`source.py` が入力の列 (Python と Verilog の両方)、`expect.py` が整数のモデルの期待値、
   `meter.py` が JTAG の読み書きと判定、`run.py` が入口。JTAG の口と、ビルド・書き込みの道具は、別の公開リポジトリ
   [tommie-circuit-workbook](https://github.com/tommie-jp/tommie-circuit-workbook) の作業ツリーから呼ぶ (写さない)。場所は環境変数 `TOMMIE_CIRCUIT_WORKBOOK`
 - `tests/` — メモの数字を再現するテスト。`test_rtl.py` は Verilog を iverilog で回して整数のモデルと比べる
@@ -73,7 +75,7 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest pytest-xdist
-.venv/bin/python -m pytest                        # 805 件、約 230 秒 (3 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 859 件、約 230 秒 (3 割は中波 AM ラジオ)
 .venv/bin/python -m pytest -n auto --dist worksteal  # 並列に回す。4 コアで約 60 秒 (CI と同じ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較

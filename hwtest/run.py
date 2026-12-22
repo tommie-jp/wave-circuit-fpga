@@ -1,4 +1,5 @@
-"""Measures a circuit running in real time, on a Tang Nano 20K or in a simulation (docs/12).
+"""Measures a circuit running on a Tang Nano 20K or in a simulation (docs/12): in real
+time at 48 kHz, or for the crystal radio (20 MHz) slowed down, comparing the answers only.
 
     python -m hwtest.run bridge                 # build, write to SRAM, measure, judge
     python -m hwtest.run bridge --broken coef   # a design that must fail
@@ -34,7 +35,6 @@ from .workbook import ENV, JTAG_BUS, find_workbook, load_tools
 REPO = Path(__file__).resolve().parents[1]
 RTL = REPO / "rtl"
 RECORDS = REPO / "out" / "hwtest"
-BOARD_SAMPLES = 48_000  # a second of sound
 MAX_SAMPLES = 4_800_000  # 100 s; the 32-bit clock counter wraps after 159 s
 SIM_SAMPLES = 200
 RATE_SECONDS = 2.0  # between the two snapshots that are held against the PC clock
@@ -45,10 +45,7 @@ def board_case(design: Design, broken: str | None) -> SimpleNamespace:
     """What ``hw.build`` of the workbook asks of a case."""
     return SimpleNamespace(
         ID=design.case_id,
-        VERILOG=[
-            *(str(RTL / name) for name in ("wave_part.v", "wave_net.v", "wave_meter.v")),
-            str(JTAG_BUS),
-        ],
+        VERILOG=[*(str(RTL / name) for name in design.rtl_files), str(JTAG_BUS)],
         CST=[str(RTL / "meter.cst")],
         FREQ=27,
         external=lambda: {
@@ -77,13 +74,15 @@ def _sample_count(text: str) -> int:
 
 def _on_board(args, design: Design, hw: ModuleType, hw_jtag: ModuleType, root: Path):
     """Returns (build mark, checks); checks is None with --build-only."""
+    # build into out/ of this repository, not of the checkout
+    hw.ROOT = str(REPO)  # type: ignore[attr-defined]
     with hw.lock_board():
         bitstream, mark = hw.build(board_case(design, args.broken), False, root=str(root))
         print(f"  build {mark:08x}: {_place_summary(bitstream)}", flush=True)
         if args.build_only:
             return mark, None
         print("  running the integer model for the expected outputs ...", flush=True)
-        expected = expected_of(design, args.samples or BOARD_SAMPLES)
+        expected = expected_of(design, args.samples or design.board_samples)
         hw.find_port()  # attaches the board to WSL2 if need be
         hw.load(bitstream)  # SRAM only
         with hw_jtag.Link(hw_jtag.openocd_args(hw_jtag.SERVE), timeout=60) as link:
@@ -157,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         hw, hw_jtag = load_tools(root)
         known = (CannotMeasure, hw.CannotMeasure)
         design = design_of(args.circuit, args.ticks)
+        if args.broken and args.broken not in design.broken_kinds:
+            parser.error(f"--broken {args.broken}: {args.circuit} has no diode")
         if args.sim:
             mark, checks = _in_simulation(args, design, hw_jtag, root)
             tools = ""
