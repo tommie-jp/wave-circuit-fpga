@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from .bjt import SC1815_GR, BjtModel
@@ -151,6 +151,12 @@ LC_LOWPASS_5: Netlist = (
     Part("L4", "L", 2, 3, 2.58e-3),
     Part("C5", "C", 3, 0, 393e-9),
     Part("RL", "R", 3, 0, 50.0),
+)
+
+# The same low-pass at 1 kHz (L and C five times as large): the cutoff is low enough to
+# hear on a voice (hwtest/audio.py).
+LC_LOWPASS_1K: Netlist = tuple(
+    replace(p, value=5 * p.value) if p.kind in ("L", "C") else p for p in LC_LOWPASS_5
 )
 
 # Figure 11: twin-T notch at 1/(2 pi R C) = 1.59 kHz. Two paths meet at the output.

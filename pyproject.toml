@@ -8,6 +8,7 @@ dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-xdist>=3"]
+board = ["pyserial>=3.5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

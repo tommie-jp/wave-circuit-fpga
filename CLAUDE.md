@@ -48,10 +48,16 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
   `wave_tb.v` はテストベンチ。`pnr_wrap.v` と `pnr_wrap.cst` は配置配線して大きさと速さを測るためだけの包み (実機で動かす物ではない)。
   `wave_meter.v` は実機の計測の回路 (サンプルの合図を作り、クロック・遅れ・出力の CRC を数え、LED0 を点滅させる。docs/12)、
   `wave_noise.v` (擬似乱数) と `wave_am.v` (ゲルマラジオに入れる AM の波) はその入力を作る。
-  `meter_tb.v` はそのテストベンチ、`meter.cst` は実機のピン
+  `meter_tb.v` はそのテストベンチ、`meter.cst` は実機のピン。
+  `wave_serial.v` は PC と音をやり取りする回路 (ボードの USB シリアルで受けた塊を回路に通し、PC に返すか I2S のアンプへ出す)、
+  `serial_uart.v` はその UART (2 Mbps)、`wave_thru.v` は回路の代わりに入れる素通し、`serial_tb.v` はテストベンチ、`serial.cst` はピン
 - `hwtest/` — 実機 (またはシミュレーション) で計測して合否を決める。`design.py` が載せる回路と最上位の Verilog、`source.py` が入力の列 (Python と Verilog の両方)、`expect.py` が整数のモデルの期待値、
   `meter.py` が JTAG の読み書きと判定、`run.py` が入口。JTAG の口と、ビルド・書き込みの道具は、別の公開リポジトリ
   [tommie-circuit-workbook](https://github.com/tommie-jp/tommie-circuit-workbook) の作業ツリーから呼ぶ (写さない)。場所は環境変数 `TOMMIE_CIRCUIT_WORKBOOK`
+  USB シリアルで音を通す方は `audio.py` が入口。`frame.py` が PC との通信の形、`sounds.py` がテストに使う音、
+  `bode.py` が周波数ごとの利得と位相の測定と図 (graph フェンス)、`serial_board.py` が実機、`serial_sim.py` が iverilog。
+  I2S の送り手は教科書の物を呼ぶ。出力は `out/audio/`。
+  **BL616 は送りと受けを同時に流すと字を落とすので、塊を送ってから返事を待つ** (同時に流さない)
 - `tests/` — メモの数字を再現するテスト。`test_rtl.py` は Verilog を iverilog で回して整数のモデルと比べる
   (iverilog が無ければ飛ばす。CI には入れていないので、CI では飛ぶ)。`test_meter.py` の半分はシミュレーションで、教科書の作業ツリーも要る
 - `experiments/` — メモの表を出力するスクリプト
@@ -75,12 +81,17 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest pytest-xdist
-.venv/bin/python -m pytest                        # 859 件、約 230 秒 (3 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 888 件、約 230 秒 (3 割は中波 AM ラジオ)
 .venv/bin/python -m pytest -n auto --dist worksteal  # 並列に回す。4 コアで約 60 秒 (CI と同じ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.rtl_resources     # Verilog を合成して掛け算器の数と最高周波数を出す (yosys と nextpnr が要る)
 .venv/bin/python -m hwtest.run bridge             # 実機で計測する (SRAM に書く)。--sim はボード無し、--broken coef は不合格になるのが正しい
+.venv/bin/python -m hwtest.audio check            # テストの音を実機との間で往復させる (pyserial が要る。--sim はボード無し)
+.venv/bin/python -m hwtest.audio check --circuit lc-low-pass-1k  # 回路を載せて、整数のモデルと 1 ビットも違わないことを見る
+.venv/bin/python -m hwtest.audio play sweep --circuit lc-low-pass-1k --verify  # 突き合わせてからスピーカーで鳴らす (音のファイルも指せる。--volume-db で音量、既定は -24)
+.venv/bin/python -m hwtest.audio voice            # マイクで録音し (ビープの後に 8 秒)、素通しとローパスの順で鳴らす
+.venv/bin/python -m hwtest.audio bode --circuit lc-low-pass-1k  # 整数のモデルでボード線図 (--board で実機を測る)
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
 .venv/bin/python -m experiments.ltspice_decks     # 仮想 VNA の代表の回路の LTspice のネットリストを spice/ に書く
 .venv/bin/python -m experiments.diode_table       # ダイオードの式を表に置き換えたときの出力の変わり方
