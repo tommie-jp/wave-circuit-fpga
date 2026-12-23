@@ -19,6 +19,8 @@ FULL_SCALE = 1 << 18  # 0.25 V
 WORDS_PER_LSB16 = FULL_SCALE >> 15
 MEASURE_RATE_HZ = 48_000  # the sample rate of the circuits
 SPEAKER_RATE_HZ = 46_875  # 27 MHz / 576, what the board's I2S transmitter gives
+CLICK_LEAD_SECONDS = 0.05  # before the first click, while the amplifier wakes up
+SCALE_HZ = (261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25)  # C major
 
 
 def tone(freq_hz: float, count: int, rate_hz: float, amplitude: int = FULL_SCALE) -> np.ndarray:
@@ -43,6 +45,63 @@ def sweep(
 
 def silence(count: int) -> np.ndarray:
     return np.zeros(count, np.int64)
+
+
+def square(freq_hz: float, count: int, rate_hz: float, amplitude: int = FULL_SCALE) -> np.ndarray:
+    phase = np.arange(count) * freq_hz / rate_hz
+    return np.where(phase % 1.0 < 0.5, amplitude, -amplitude).astype(np.int64)
+
+
+def noise(count: int, amplitude: int = FULL_SCALE, seed: int = 1) -> np.ndarray:
+    """White noise, the same every time."""
+    return np.random.default_rng(seed).integers(-amplitude, amplitude, count, endpoint=True)
+
+
+def clicks(
+    number: int, rate_hz: float, gap_seconds: float = 0.5, amplitude: int = FULL_SCALE
+) -> np.ndarray:
+    """Pulses of 0.5 ms (half a period of 1 kHz), one every ``gap_seconds``."""
+    lead, gap = round(CLICK_LEAD_SECONDS * rate_hz), round(gap_seconds * rate_hz)
+    words = silence(lead + number * gap)
+    for k in range(number):
+        words[lead + k * gap : lead + k * gap + round(rate_hz / 2000)] = amplitude
+    return words
+
+
+def two_tones(
+    low_hz: float, high_hz: float, count: int, rate_hz: float, amplitude: int = FULL_SCALE
+) -> np.ndarray:
+    """Two sines at once, each at half the amplitude."""
+    half = amplitude // 2
+    return tone(low_hz, count, rate_hz, half) + tone(high_hz, count, rate_hz, half)
+
+
+def scale(rate_hz: float, note_seconds: float = 0.25) -> np.ndarray:
+    """Eight notes of a scale, each faded in and out over 5 ms."""
+    count = round(note_seconds * rate_hz)
+    edge = np.minimum(1.0, np.minimum(np.arange(count), np.arange(count)[::-1]) / (0.005 * rate_hz))
+    return np.concatenate(
+        [np.round(tone(f, count, rate_hz) * edge).astype(np.int64) for f in SCALE_HZ]
+    )
+
+
+def quiet(rate_hz: float, part_seconds: float = 0.3) -> np.ndarray:
+    """A loud tone, silence, a tone 60 dB down and silence: what is left after a loud
+    sound, and how small a sound still comes through."""
+    count = round(part_seconds * rate_hz)
+    loud = tone(1000.0, count, rate_hz)
+    small = tone(1000.0, count, rate_hz, FULL_SCALE >> 10)
+    return np.concatenate([loud, silence(count), small, silence(count)])
+
+
+def am(
+    words: np.ndarray, carrier_hz: float, rate_hz: float, amplitude: float, depth: float = 0.7
+) -> np.ndarray:
+    """A carrier with a sound of at most full scale as its envelope, its peak at
+    ``amplitude`` words."""
+    envelope = (1.0 + depth * np.asarray(words) / FULL_SCALE) / (1.0 + depth)
+    carrier = np.sin(2.0 * math.pi * carrier_hz * np.arange(len(words)) / rate_hz)
+    return np.round(amplitude * envelope * carrier).astype(np.int64)
 
 
 def tone_end(words: np.ndarray, freq_hz: float, rate_hz: int, search_seconds: float = 1.5) -> int:

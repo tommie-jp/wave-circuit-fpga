@@ -8,12 +8,12 @@ rtl/wave_thru.v (output = input) in the place of a circuit.
 import shutil
 import struct
 import zlib
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 
 import numpy as np
 import pytest
 
-from hwtest import audio, bode, frame, serial_sim, sounds
+from hwtest import audio, bode, circuits, frame, serial_sim, sounds
 from hwtest.meter import CannotMeasure
 from wavesim.netlist import LC_LOWPASS_1K
 
@@ -113,6 +113,16 @@ class EchoLink:
             answer = reply_bytes(sent, words if cmd == frame.PROCESS else ())
             assert len(answer) == length
             yield answer
+
+
+def words_of(requests: list[bytes]) -> np.ndarray:
+    """The samples of requests to the board, one after another."""
+    words = []
+    for sent in requests:
+        raw = np.frombuffer(sent[6:], np.uint8).reshape(-1, 3).astype(np.int32)
+        value = raw[:, 0] | raw[:, 1] << 8 | raw[:, 2] << 16
+        words.append(value - ((value >> 23) << 24))
+    return np.concatenate(words)
 
 
 def test_process_splits_into_blocks_and_resets_only_before_the_first():
@@ -268,23 +278,23 @@ def test_speaker_sample_stops_at_the_limit_of_16_bits(tmp_path):
 # ---- a circuit in the place of the wire ----
 
 
-def test_speaker_is_one_step_louder_for_a_circuit_that_halves_the_voltage():
-    assert audio.speaker_shift(-24.0, reference=1.0) == 4
-    assert audio.speaker_shift(-24.0, reference=2.0) == 3
-    assert audio.speaker_shift(0.0, reference=2.0) == 0  # it cannot go louder than that
+@pytest.mark.parametrize(
+    "asked, level, shift",
+    [(-24.0, 1.0, 4), (-24.0, 0.5, 3), (0.0, 0.5, 0), (-24.0, 2.6, 5), (-24.0, 0.125, 1)],
+)
+def test_speaker_volume_makes_up_for_the_level_a_circuit_gives_out(asked, level, shift):
+    assert audio.speaker_shift(asked, level) == shift
 
 
 @needs_iverilog
 def test_low_pass_on_the_simulated_board_matches_the_integer_model_bit_for_bit(tmp_path):
     rate = sounds.SPEAKER_RATE_HZ
     words = sounds.sweep(0.004, rate, low_hz=300.0, high_hz=8000.0)
-    link = serial_sim.SimLink(
-        tmp_path, BUILD, circuit=audio.circuit_verilog("lc-low-pass-1k", rate)
-    )
+    link = serial_sim.SimLink(tmp_path, BUILD, circuit=circuits.verilog("lc-low-pass-1k", rate))
 
     got = frame.process(link, words, BUILD, block=64)
 
-    expected = audio.expected_outputs("lc-low-pass-1k", words, rate)
+    expected = circuits.expected("lc-low-pass-1k", words, rate)
     assert got.tolist() == expected.tolist()
     assert np.abs(expected).max() > sounds.FULL_SCALE // 4  # the circuit did something
     assert expected.tolist() != words.tolist()
@@ -382,10 +392,269 @@ def test_sound_without_a_sample_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "asked, reference, heard",
-    [(-24.0, 1.0, -24.08), (-24.0, 2.0, -24.08), (-3.0, 1.0, 0.0), (0.0, 2.0, -6.02)],
+    "asked, level, heard",
+    [(-24.0, 1.0, -24.08), (-24.0, 0.5, -24.08), (-3.0, 1.0, 0.0), (0.0, 0.5, -6.02)],
 )
-def test_volume_shown_is_the_volume_heard(asked, reference, heard):
-    shift = audio.speaker_shift(asked, reference)
+def test_volume_shown_is_the_volume_heard(asked, level, heard):
+    shift = audio.speaker_shift(asked, level)
 
-    assert audio.heard_db(shift, reference) == pytest.approx(heard, abs=0.01)
+    assert audio.heard_db(shift, level) == pytest.approx(heard, abs=0.01)
+
+
+# ---- more sounds ----
+
+RATE = sounds.SPEAKER_RATE_HZ
+
+
+def harmonic(words: np.ndarray, freq_hz: float, rate_hz: int = RATE) -> float:
+    """The amplitude of ``freq_hz`` in ``words``, in volts."""
+    n = np.arange(len(words))
+    return 2 * abs(np.mean(words * np.exp(-2j * np.pi * freq_hz * n / rate_hz))) / (1 << 20)
+
+
+def test_square_wave_jumps_between_the_two_full_scales():
+    words = sounds.square(200.0, RATE, RATE)
+
+    assert sorted(set(words.tolist())) == [-sounds.FULL_SCALE, sounds.FULL_SCALE]
+    assert np.count_nonzero(np.diff(words)) == pytest.approx(400, abs=2)
+
+
+def test_noise_is_the_same_every_time_and_stays_in_full_scale():
+    words = sounds.noise(10_000)
+
+    assert words.tolist() == sounds.noise(10_000).tolist()
+    assert -sounds.FULL_SCALE <= words.min() < -sounds.FULL_SCALE // 2
+    assert sounds.FULL_SCALE // 2 < words.max() <= sounds.FULL_SCALE
+
+
+def test_clicks_are_short_pulses_with_silence_between():
+    words = sounds.clicks(3, RATE, gap_seconds=0.1)
+    starts = np.flatnonzero(np.diff((words != 0).astype(int)) == 1)
+
+    assert len(starts) == 3
+    assert np.count_nonzero(words) == 3 * round(RATE / 2000)  # 0.5 ms each
+
+
+def test_quiet_sound_has_a_tone_60_db_down_after_the_loud_one():
+    words = sounds.quiet(RATE, part_seconds=0.1)
+    part = round(0.1 * RATE)
+
+    assert np.abs(words[:part]).max() > 0.99 * sounds.FULL_SCALE
+    assert not words[part : 2 * part].any()
+    assert np.abs(words[2 * part : 3 * part]).max() == sounds.FULL_SCALE >> 10
+    assert not words[3 * part :].any()
+
+
+def test_two_tones_and_the_scale_stay_in_full_scale():
+    pair = sounds.two_tones(700.0, 1900.0, RATE, RATE)
+
+    assert np.abs(pair).max() <= sounds.FULL_SCALE
+    assert harmonic(pair, 700.0) == pytest.approx(harmonic(pair, 1900.0), rel=0.01)
+    assert np.abs(sounds.scale(RATE)).max() <= sounds.FULL_SCALE
+
+
+def test_modulated_carrier_has_the_sound_as_its_envelope():
+    words = sounds.am(sounds.tone(500.0, RATE, RATE), 12_000.0, RATE, amplitude=1 << 21)
+
+    assert np.abs(words).max() <= 1 << 21
+    assert harmonic(words, 12_000.0) > 1.0  # the carrier, volts
+    assert harmonic(words, 12_500.0) == pytest.approx(harmonic(words, 11_500.0), rel=0.01)
+    assert harmonic(words, 500.0) < 0.01  # the sound itself is not in it
+
+
+# ---- the circuits, in the integer model ----
+
+
+@pytest.mark.parametrize("name", circuits.CIRCUITS)
+def test_sustained_sounds_fit_the_registers_of_every_circuit(name):
+    """The model refuses an answer the board would not give (a register overflowed)."""
+    circuit = circuits.CIRCUITS[name]
+    words = np.concatenate(
+        [sounds.tone(1000.0, RATE // 10, RATE), sounds.square(200.0, RATE // 20, RATE)]
+    )
+
+    out = circuits.expected(name, circuit.input_words(words, RATE), RATE)
+
+    assert np.abs(out).max() > 0
+
+
+def test_high_pass_matches_theory():
+    circuit = circuits.CIRCUITS["lc-high-pass-1k"]
+    freqs = (500, 1000, 5000)
+    process = bode.model_processor(circuit.net, circuit.node, ticks=32, fmt=circuit.fmt)
+
+    points = bode.measure(process, freqs=freqs, reference=2.0)
+
+    theory = bode.theory(circuit.net, circuit.node, freqs)
+    assert np.allclose(bode.gain_db(points), 20 * np.log10(np.abs(theory)), atol=0.05)
+    assert bode.gain_db(points)[0] < -29.0 and bode.gain_db(points)[2] > -0.1
+
+
+def test_resonator_rings_after_a_click():
+    circuit = circuits.CIRCUITS["resonator"]
+    click = sounds.clicks(1, RATE, gap_seconds=0.1)
+
+    out = circuits.expected("resonator", circuit.input_words(click, RATE), RATE)
+
+    def peak(at: float) -> int:
+        return int(np.abs(out[round(at * RATE) : round((at + 0.005) * RATE)]).max())
+
+    start = sounds.CLICK_LEAD_SECONDS
+    assert peak(start + 0.03) > 0.25 * peak(start)  # still ringing after 30 ms
+
+
+def test_clipper_distorts_a_loud_sine_and_not_a_quiet_one():
+    circuit = circuits.CIRCUITS["clipper"]
+
+    def third(amplitude: int) -> float:
+        words = sounds.tone(500.0, RATE // 10, RATE, amplitude)
+        out = circuits.expected("clipper", circuit.input_words(words, RATE), RATE)
+        return harmonic(out, 1500.0) / harmonic(out, 500.0)
+
+    assert third(sounds.FULL_SCALE) > 0.15
+    assert third(sounds.FULL_SCALE // 10) < 0.01
+
+
+def test_detector_gets_the_sound_back_from_the_carrier():
+    circuit = circuits.CIRCUITS["detector"]
+    words = sounds.tone(500.0, RATE // 5, RATE)
+
+    out = circuits.expected("detector", circuit.input_words(words, RATE), RATE)[RATE // 10 :]
+
+    assert harmonic(out, 500.0) > 0.4
+    assert harmonic(out, 12_000.0) < 0.03  # little of the carrier is left
+    assert abs(out.mean()) / (1 << 20) < 0.01  # and no direct voltage
+
+
+@needs_iverilog
+@pytest.mark.parametrize("name", ["lc-high-pass-1k", "resonator", "clipper", "detector"])
+def test_circuit_on_the_simulated_board_matches_the_integer_model_bit_for_bit(tmp_path, name):
+    circuit = circuits.CIRCUITS[name]
+    words = circuit.input_words(sounds.sweep(0.003, RATE, low_hz=300.0, high_hz=8000.0), RATE)
+    link = serial_sim.SimLink(tmp_path, BUILD, circuit=circuits.verilog(name, RATE))
+
+    got = frame.process(link, words, BUILD, block=64)
+
+    assert got.tolist() == circuits.expected(name, words, RATE).tolist()
+
+
+# ---- the loudness of the speaker ----
+
+# the sounds that bring the most out of each circuit, found over every test sound
+LOUDEST = {
+    "lc-low-pass-1k": lambda: sounds.square(333.0, RATE // 20, RATE),
+    "lc-low-pass": lambda: sounds.square(1000.0, RATE // 40, RATE),
+    "lc-high-pass-1k": lambda: sounds.noise(RATE // 20),
+    "twin-t": lambda: sounds.noise(RATE // 20),
+    "resonator": lambda: sounds.square(1000.0, RATE // 6, RATE),  # it builds up slowly
+    "clipper": lambda: sounds.square(200.0, RATE // 50, RATE),
+    "detector": lambda: sounds.square(200.0, RATE // 25, RATE),
+}
+
+
+def times_louder_than_asked(name: str, words: np.ndarray, level: float) -> float:
+    """The peak at the speaker against a full-scale sound through the wire."""
+    circuit = circuits.CIRCUITS[name]
+    out = circuits.expected(name, circuit.input_words(words, RATE), RATE)
+    turned = audio.speaker_shift(-24.0, level) - audio.volume_shift(-24.0)
+    return float(np.abs(out).max()) / sounds.FULL_SCALE / 2.0**turned
+
+
+@pytest.mark.parametrize("name", circuits.CIRCUITS)
+def test_no_sound_plays_more_than_one_step_louder_than_asked(name):
+    circuit = circuits.CIRCUITS[name]
+
+    assert times_louder_than_asked(name, LOUDEST[name](), circuit.level) <= 2.0
+
+
+@pytest.mark.parametrize("name", circuits.CIRCUITS)
+def test_demo_sound_is_neither_louder_than_asked_nor_lost(name):
+    circuit = circuits.CIRCUITS[name]
+    words = audio.test_sounds(RATE)[circuit.demo][: RATE // 10]
+
+    louder = times_louder_than_asked(name, words, circuit.level_for(circuit.demo))
+
+    assert louder <= 2.0
+    # the notch and the high-pass take the low notes away: the sweep starts silent
+    if name not in ("lc-high-pass-1k",):
+        assert louder >= 0.25
+
+
+def test_level_of_the_demo_sound_is_only_for_that_sound():
+    resonator = circuits.CIRCUITS["resonator"]
+
+    assert resonator.level_for("clicks") == 0.125
+    assert resonator.level_for("tones") == 8.0
+    assert resonator.level_for("voice.wav") == 8.0
+
+
+# ---- playing every circuit ----
+
+
+def test_demo_plays_each_circuit_plain_and_then_through_it(monkeypatch, capsys):
+    loaded = []
+
+    @contextmanager
+    def board(circuit=None):
+        loaded.append(circuit)
+        yield EchoLink(), BUILD
+
+    monkeypatch.setattr(audio.serial_board, "open_board", board)
+    monkeypatch.setattr(audio.time, "sleep", lambda seconds: None)
+
+    assert audio.main(["demo"]) == audio.EXIT_PASS
+
+    assert loaded[::2] == [None] * len(circuits.CIRCUITS)  # the wire first, each time
+    assert loaded[1::2] == [circuits.verilog(name, RATE) for name in circuits.CIRCUITS]
+    said = capsys.readouterr().out
+    assert all(f"== {name}:" in said for name in circuits.CIRCUITS)
+
+
+@pytest.mark.parametrize(
+    "name, plain_turn, circuit_turn",  # halvings from the volume asked for
+    [("resonator", 0, -3), ("detector", 3, 2), ("lc-low-pass-1k", 0, -1)],
+)
+def test_demo_sends_the_circuit_its_input_at_its_volume(
+    monkeypatch, name, plain_turn, circuit_turn
+):
+    links = []
+
+    @contextmanager
+    def board(circuit=None):
+        links.append(EchoLink())
+        yield links[-1], BUILD
+
+    monkeypatch.setattr(audio.serial_board, "open_board", board)
+    monkeypatch.setattr(audio.time, "sleep", lambda seconds: None)
+
+    assert audio.main(["demo", "--circuit", name]) == audio.EXIT_PASS
+
+    circuit = circuits.CIRCUITS[name]
+    sound = audio.test_sounds(RATE)[circuit.demo]
+    plain, through = (link.sent for link in links)
+    asked = audio.volume_shift(audio.DEFAULT_VOLUME_DB)
+    assert {sent[3] >> 4 for sent in plain} == {asked + plain_turn}
+    assert {sent[3] >> 4 for sent in through} == {asked + circuit_turn}
+    assert words_of(through).tolist() == circuit.input_words(sound, RATE).tolist()
+
+
+@pytest.mark.parametrize("sound, turn", [("clicks", -3), ("tones", 3)])
+def test_play_turns_the_speaker_by_what_the_sound_can_bring_out(monkeypatch, sound, turn):
+    link = EchoLink()
+
+    monkeypatch.setattr(audio.serial_board, "open_board", lambda c=None: nullcontext((link, BUILD)))
+
+    assert audio.main(["play", sound, "--circuit", "resonator"]) == audio.EXIT_PASS
+
+    asked = audio.volume_shift(audio.DEFAULT_VOLUME_DB)
+    assert {sent[3] >> 4 for sent in link.sent} == {asked + turn}
+
+
+def test_demo_refuses_a_wrong_volume_before_the_board_is_touched(monkeypatch, capsys):
+    def board(circuit=None):
+        raise AssertionError("the board was opened")
+
+    monkeypatch.setattr(audio.serial_board, "open_board", board)
+
+    assert audio.main(["demo", "--volume-db", "3"]) == audio.EXIT_CANNOT_MEASURE
+    assert "the volume is" in capsys.readouterr().err

@@ -63,7 +63,7 @@ endmodule
 
 def board_case(workbook: Path, circuit: str | None = None) -> SimpleNamespace:
     """What ``hw.build`` of the workbook asks of a case. ``circuit`` is the Verilog of a
-    linear wave_circuit; None puts the wire in its place."""
+    wave_circuit; None puts the wire in its place."""
     files = ("serial_uart.v", "wave_serial.v", *(WIRE if circuit is None else CIRCUIT_MODULES))
     external = {"top.v": TOP} if circuit is None else {"wave_circuit.v": circuit, "top.v": TOP}
     return SimpleNamespace(

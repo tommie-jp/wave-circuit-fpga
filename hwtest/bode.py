@@ -38,9 +38,13 @@ class Point:
 
 
 def model_processor(
-    net: Netlist, node: int, ticks: int, rate_hz: int = MEASURE_RATE_HZ
+    net: Netlist,
+    node: int,
+    ticks: int,
+    rate_hz: int = MEASURE_RATE_HZ,
+    fmt: FixedFormat | None = None,
 ) -> Processor:
-    fmt = FixedFormat()
+    fmt = fmt if fmt is not None else FixedFormat()
     one_volt = 1 << fmt.frac_bits
 
     def process(words: np.ndarray) -> np.ndarray:

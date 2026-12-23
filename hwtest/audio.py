@@ -6,10 +6,12 @@ model, the speaker, and Bode plots.
     python -m hwtest.audio check --circuit lc-low-pass-1k   # the circuit, bit for bit
     python -m hwtest.audio play sweep --circuit lc-low-pass-1k --verify   # to the speaker
     python -m hwtest.audio voice                        # record, then play it plain and filtered
+    python -m hwtest.audio demo                         # every circuit in turn, by ear
     python -m hwtest.audio bode --circuit lc-low-pass-1k            # in the integer model
     python -m hwtest.audio bode --circuit lc-low-pass-1k --board    # on the board
 
-``--circuit thru`` is a wire in the place of a circuit (rtl/wave_thru.v). ``play`` takes
+``--circuit thru`` is a wire in the place of a circuit (rtl/wave_thru.v); the circuits are
+in hwtest/circuits.py. ``play`` takes
 the name of a test sound or a sound file. Files go to out/audio/. Exit code: 0 pass, 1
 fail, 2 could not be measured. The board needs what hwtest/run.py needs, and pyserial.
 """
@@ -28,23 +30,12 @@ from pathlib import Path
 
 import numpy as np
 
-from wavesim.fixed_sim import FixedFormat
-from wavesim.netlist import LC_LOWPASS_1K, LC_LOWPASS_5, TWIN_T
-from wavesim.verilog import verilog_of
-
-from . import bode, frame, serial_board, serial_sim, sounds
+from . import bode, circuits, frame, serial_board, serial_sim, sounds
 from .meter import CannotMeasure
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "out" / "audio"
 GRAPH_CLI = REPO / "node_modules" / "graph-fence" / "dist" / "cli.cjs"
-TICKS = 32
-# name -> (netlist, output node, what 0 dB means: 2 = half the source, between 50 Ohm ends)
-CIRCUITS = {
-    "lc-low-pass-1k": (LC_LOWPASS_1K, 3, 2.0),
-    "lc-low-pass": (LC_LOWPASS_5, 3, 2.0),
-    "twin-t": (TWIN_T, 4, 1.0),
-}
 DB_PER_SHIFT = 20.0 * math.log10(2.0)
 DEFAULT_VOLUME_DB = -24.0  # the amplifier can give 3 W: start quiet
 THRU = "thru"  # the wire
@@ -68,23 +59,27 @@ def test_sounds(rate_hz: int) -> dict[str, np.ndarray]:
         "sweep": sounds.sweep(3.0, rate_hz),
         "tones": np.concatenate(tones),
         "silence": sounds.silence(rate_hz // 2),
+        "square": sounds.square(200.0, rate_hz, rate_hz),
+        "noise": sounds.noise(rate_hz),
+        "clicks": sounds.clicks(4, rate_hz),
+        "two-tones": sounds.two_tones(700.0, 1900.0, rate_hz, rate_hz),
+        "scale": sounds.scale(rate_hz),
+        "quiet": sounds.quiet(rate_hz),
     }
 
 
-def circuit_verilog(name: str, rate_hz: int) -> str | None:
-    """The Verilog of a circuit for ``rate_hz`` samples a second; None for the wire."""
-    if name == THRU:
-        return None
-    net, node, _ = CIRCUITS[name]
-    return verilog_of(net, node, TICKS, FixedFormat(), rate_hz)
-
-
-def expected_outputs(name: str, words: np.ndarray, rate_hz: int) -> np.ndarray:
-    """What the board must answer to ``words``: the integer model."""
-    if name == THRU:
-        return np.asarray(words)
-    net, node, _ = CIRCUITS[name]
-    return bode.model_processor(net, node, TICKS, rate_hz)(words)
+def check_sounds(rate_hz: int) -> dict[str, np.ndarray]:
+    """A short sound of every kind for a circuit: its model takes minutes over long ones."""
+    count = rate_hz // 4
+    return {
+        "sweep": sounds.sweep(0.5, rate_hz),
+        "square": sounds.square(200.0, count, rate_hz),
+        "noise": sounds.noise(count),
+        "clicks": sounds.clicks(2, rate_hz, gap_seconds=0.1),
+        "two-tones": sounds.two_tones(700.0, 1900.0, count, rate_hz),
+        "scale": sounds.scale(rate_hz, note_seconds=0.05),
+        "quiet": sounds.quiet(rate_hz, part_seconds=0.05),
+    }
 
 
 def _write_sounds() -> int:
@@ -105,28 +100,37 @@ def _link(simulate: bool, circuit: str | None):
         yield serial_sim.SimLink(Path(work), 1, circuit=circuit), 1
 
 
-def _compare(link, build: int, name: str, words: np.ndarray, rate_hz: int) -> tuple:
+def _compare(link, build: int, name: str, inputs: np.ndarray, rate_hz: int) -> tuple:
     """(outputs of the board, how many differ from the integer model, seconds taken)."""
-    expected = expected_outputs(name, words, rate_hz)
+    expected = inputs if name == THRU else circuits.expected(name, inputs, rate_hz)
     start = time.monotonic()
-    got = frame.process(link, words, build)
+    got = frame.process(link, inputs, build)
     return got, int(np.count_nonzero(got != expected)), time.monotonic() - start
 
 
+def _verilog(name: str, rate_hz: int) -> str | None:
+    return None if name == THRU else circuits.verilog(name, rate_hz)
+
+
 def _check(args) -> int:
-    signals = test_sounds(sounds.MEASURE_RATE_HZ)
-    # every bit of a word, which no sound at 0.25 V reaches
-    signals["random-24-bit"] = np.random.default_rng(1).integers(-(1 << 23), 1 << 23, 48_000)
-    if args.sim:  # a simulation is slow: the start of each sound
-        signals = {name: words[:SIM_SAMPLES] for name, words in signals.items()}
-    if args.circuit != THRU:  # random full-range words overflow a circuit's registers
-        del signals["random-24-bit"]
+    rate = args.rate
+    circuit = circuits.CIRCUITS.get(args.circuit)  # None for the wire
+    if circuit is None:
+        signals = test_sounds(rate)
+        # every bit of a word, which no sound at 0.25 V reaches
+        signals["random-24-bit"] = np.random.default_rng(1).integers(-(1 << 23), 1 << 23, 48_000)
+    else:
+        signals = check_sounds(rate)
+    if args.sim:  # a simulation is slow: the first samples that are not silence
+        signals = {
+            name: words[np.argmax(words != 0) :][:SIM_SAMPLES] for name, words in signals.items()
+        }
     failed = 0
-    rate = sounds.MEASURE_RATE_HZ
-    with _link(args.sim, circuit_verilog(args.circuit, rate)) as (link, build):
+    with _link(args.sim, _verilog(args.circuit, rate)) as (link, build):
         print(f"build {build:08x}: {args.circuit}" + (" (simulation)" if args.sim else ""))
         for name, words in signals.items():
-            got, wrong, seconds = _compare(link, build, args.circuit, words, rate)
+            inputs = words if circuit is None else circuit.input_words(words, rate)
+            got, wrong, seconds = _compare(link, build, args.circuit, inputs, rate)
             failed += wrong
             speed = "" if args.sim else f", {words.size / seconds / 1000:.1f} k samples/s"
             print(
@@ -135,7 +139,8 @@ def _check(args) -> int:
             )
             if name == "sweep":
                 kind = "-sim" if args.sim else ""
-                sounds.write_wav(OUT / f"{args.circuit}-sweep{kind}.wav", got, rate)
+                level = 1.0 if circuit is None else circuit.level
+                sounds.write_wav(OUT / f"{args.circuit}-sweep{kind}.wav", got / level, rate)
     print("PASS" if failed == 0 else "FAIL")
     return EXIT_PASS if failed == 0 else EXIT_FAIL
 
@@ -147,10 +152,11 @@ def volume_shift(volume_db: float) -> int:
     return round(-volume_db / DB_PER_SHIFT)
 
 
-def speaker_shift(volume_db: float, reference: float) -> int:
-    """The shift the board takes: one less for a circuit that halves the voltage
-    (``reference`` 2), so that its pass band sounds as loud as the wire."""
-    return max(volume_shift(volume_db) - round(math.log2(reference)), 0)
+def speaker_shift(volume_db: float, level: float) -> int:
+    """The shift the board takes for something that gives ``level`` full scales for a
+    full-scale sound, so that it is heard as loud as the wire."""
+    shift = volume_shift(volume_db) + round(math.log2(level))
+    return min(max(shift, 0), frame.MAX_VOLUME_SHIFT)
 
 
 def speaker_words(name: str) -> np.ndarray:
@@ -164,26 +170,28 @@ def speaker_words(name: str) -> np.ndarray:
     return words
 
 
-def heard_db(shift: int, reference: float) -> float:
-    """How loud the pass band comes out of the speaker against the wire at full volume:
-    the volume moves in steps of 6 dB and cannot go above the wire's."""
-    return -DB_PER_SHIFT * (shift + round(math.log2(reference))) + 0.0
+def heard_db(shift: int, level: float) -> float:
+    """How loud it comes out of the speaker against the wire at full volume: the volume
+    moves in steps of 6 dB and cannot go above the shift 0."""
+    return -DB_PER_SHIFT * (shift - round(math.log2(level))) + 0.0
 
 
 def _play(args) -> int:
-    reference = 1.0 if args.circuit == THRU else CIRCUITS[args.circuit][2]
-    shift = speaker_shift(args.volume_db, reference)
+    circuit = circuits.CIRCUITS.get(args.circuit)  # None for the wire
+    level = 1.0 if circuit is None else circuit.level_for(args.sound)
+    shift = speaker_shift(args.volume_db, level)
     words = speaker_words(args.sound)
     rate = sounds.SPEAKER_RATE_HZ
-    with serial_board.open_board(circuit_verilog(args.circuit, rate)) as (link, build):
+    inputs = words if circuit is None else circuit.input_words(words, rate)
+    with serial_board.open_board(_verilog(args.circuit, rate)) as (link, build):
         seconds = words.size / rate
         print(
             f"build {build:08x}: {args.sound} through {args.circuit}, {seconds:.1f} s "
-            f"at {heard_db(shift, reference):.0f} dB"
+            f"at {heard_db(shift, level):.0f} dB"
         )
         if args.verify:
-            got, wrong, _ = _compare(link, build, args.circuit, words, rate)
-            sounds.write_wav(OUT / f"{args.circuit}-played.wav", got * int(reference), rate)
+            got, wrong, _ = _compare(link, build, args.circuit, inputs, rate)
+            sounds.write_wav(OUT / f"{args.circuit}-played.wav", got / level, rate)
             print(
                 f"  {'ok' if wrong == 0 else 'NG'}  {words.size} samples, {wrong} differ "
                 "from the integer model"
@@ -191,7 +199,7 @@ def _play(args) -> int:
             if wrong:
                 return EXIT_FAIL
         start = time.monotonic()
-        underruns = frame.play(link, words, build, shift)
+        underruns = frame.play(link, inputs, build, shift)
         print(f"  sent in {time.monotonic() - start:.1f} s, gaps in the sound: {underruns}")
     return EXIT_PASS if underruns == 0 else EXIT_FAIL
 
@@ -220,7 +228,7 @@ def _say(link, words: np.ndarray, build: int, shift: int) -> int:
 
 def _voice(args) -> int:
     rate = sounds.SPEAKER_RATE_HZ
-    reference = CIRCUITS[args.circuit][2]
+    circuit = circuits.CIRCUITS[args.circuit]
     raw = OUT / "voice-raw.wav"
     beep = sounds.tone(BEEP_HZ, round(BEEP_SECONDS * rate), rate)
     plain = speaker_shift(args.volume_db, 1.0)
@@ -235,10 +243,37 @@ def _voice(args) -> int:
         time.sleep(1.0)
         print("playing your voice as recorded", flush=True)
         gaps = _say(link, voice, build, plain)
-    with serial_board.open_board(circuit_verilog(args.circuit, rate)) as (link, build):
+    with serial_board.open_board(circuits.verilog(args.circuit, rate)) as (link, build):
         print(f"playing it through {args.circuit}", flush=True)
-        gaps += _say(link, voice, build, speaker_shift(args.volume_db, reference))
+        inputs = circuit.input_words(voice, rate)
+        gaps += _say(link, inputs, build, speaker_shift(args.volume_db, circuit.level))
     print(f"  gaps in the sound: {gaps}; the recording is {OUT / 'voice.wav'}")
+    return EXIT_PASS if gaps == 0 else EXIT_FAIL
+
+
+def _demo(args) -> int:
+    """Every circuit in turn: its test sound as it is, then through the circuit."""
+    rate = sounds.SPEAKER_RATE_HZ
+    volume_shift(args.volume_db)  # a wrong volume is refused before the board is written
+    names = [args.circuit] if args.circuit else list(circuits.CIRCUITS)
+    gaps = 0
+    for name in names:
+        circuit = circuits.CIRCUITS[name]
+        sound = test_sounds(rate)[circuit.demo]
+        inputs = circuit.input_words(sound, rate)
+        print(f"== {name}: {circuit.title} ({circuit.demo})", flush=True)
+        with serial_board.open_board() as (link, build):  # the wire
+            if circuit.carrier_hz:  # what a radio receives: the carrier with the sound on it
+                print("  the carrier as it is", flush=True)
+                gaps += _say(link, inputs, build, speaker_shift(args.volume_db, circuit.drive))
+            else:
+                print("  as it is", flush=True)
+                gaps += _say(link, sound, build, speaker_shift(args.volume_db, 1.0))
+        with serial_board.open_board(circuits.verilog(name, rate)) as (link, build):
+            print("  through the circuit", flush=True)
+            level = circuit.level_for(circuit.demo)
+            gaps += _say(link, inputs, build, speaker_shift(args.volume_db, level))
+    print(f"  gaps in the sound: {gaps}")
     return EXIT_PASS if gaps == 0 else EXIT_FAIL
 
 
@@ -247,21 +282,26 @@ def _bode(args) -> int:
     rate = sounds.MEASURE_RATE_HZ
     if name == THRU and not args.board:
         raise ValueError("the wire has nothing to measure without the board: add --board")
-    reference = 1.0 if name == THRU else CIRCUITS[name][2]
+    circuit = circuits.CIRCUITS.get(name)  # None for the wire
+    reference = 1.0 if circuit is None else circuit.reference
+    drive = 1.0 if circuit is None else circuit.drive
+    amplitude = round(sounds.FULL_SCALE * drive)
     expected = None
-    if name != THRU:
-        net, node, _ = CIRCUITS[name]
+    if circuit is not None:
         freqs = np.geomspace(bode.FREQUENCIES[0], bode.FREQUENCIES[-1], 160).round(1)
-        expected = (freqs, bode.theory(net, node, freqs, reference))
+        expected = (freqs, bode.theory(circuit.net, circuit.node, freqs, reference))
     if args.board:
-        with serial_board.open_board(circuit_verilog(name, rate)) as (link, build):
+        with serial_board.open_board(_verilog(name, rate)) as (link, build):
             print(f"build {build:08x}")
             points = bode.measure(
-                lambda words: frame.process(link, words, build), reference=reference
+                lambda words: frame.process(link, words, build),
+                reference=reference,
+                amplitude=amplitude,
             )
         label, stem = "実機", f"bode-{name}-board"
     else:
-        points = bode.measure(bode.model_processor(net, node, TICKS), reference=reference)
+        process = bode.model_processor(circuit.net, circuit.node, circuits.TICKS, fmt=circuit.fmt)
+        points = bode.measure(process, reference=reference, amplitude=amplitude)
         label, stem = "整数のモデル", f"bode-{name}"
     title = "素通し (PC と実機の往復)" if name == THRU else f"{name} (線は理論、○ は{label})"
     page = bode.write_figure(OUT, stem, title, points, label, expected)
@@ -284,14 +324,21 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("sounds", help="write the test sounds as WAV files")
     check = commands.add_parser("check", help="test sounds through the board against the model")
-    check.add_argument("--circuit", choices=[THRU, *CIRCUITS], default=THRU)
+    check.add_argument("--circuit", choices=[THRU, *circuits.CIRCUITS], default=THRU)
     check.add_argument("--sim", action="store_true", help="simulate instead of using the board")
+    check.add_argument(
+        "--rate",
+        type=int,
+        choices=[sounds.MEASURE_RATE_HZ, sounds.SPEAKER_RATE_HZ],
+        default=sounds.MEASURE_RATE_HZ,
+        help="samples a second of the circuit: %(default)s measures, the speaker takes 46875",
+    )
     play = commands.add_parser("play", help="play a sound on the board's speaker")
-    play.add_argument("sound", help="sweep, tones, silence or a sound file")
+    play.add_argument("sound", help="a test sound (sweep, square, clicks, ...) or a sound file")
     play.add_argument(
         "--volume-db", type=float, default=DEFAULT_VOLUME_DB, help="default %(default)s"
     )
-    play.add_argument("--circuit", choices=[THRU, *CIRCUITS], default=THRU)
+    play.add_argument("--circuit", choices=[THRU, *circuits.CIRCUITS], default=THRU)
     play.add_argument(
         "--verify", action="store_true", help="first compare every sample with the model"
     )
@@ -300,9 +347,15 @@ def main(argv: list[str] | None = None) -> int:
     voice.add_argument(
         "--volume-db", type=float, default=VOICE_VOLUME_DB, help="default %(default)s"
     )
-    voice.add_argument("--circuit", choices=list(CIRCUITS), default="lc-low-pass-1k")
+    voice.add_argument("--circuit", choices=list(circuits.CIRCUITS), default="lc-low-pass-1k")
+    demo = commands.add_parser("demo", help="every circuit in turn, plain and through it")
+    demo.add_argument("--circuit", choices=list(circuits.CIRCUITS), help="only this one")
+    demo.add_argument(
+        "--volume-db", type=float, default=DEFAULT_VOLUME_DB, help="default %(default)s"
+    )
     plot = commands.add_parser("bode", help="gain and phase over the audio band")
-    plot.add_argument("--circuit", choices=[THRU, *CIRCUITS], default="lc-low-pass-1k")
+    linear = [n for n, c in circuits.CIRCUITS.items() if c.reference is not None]
+    plot.add_argument("--circuit", choices=[THRU, *linear], default="lc-low-pass-1k")
     plot.add_argument("--board", action="store_true", help="measure on the board")
     args = parser.parse_args(argv)
     run = {
@@ -310,6 +363,7 @@ def main(argv: list[str] | None = None) -> int:
         "check": _check,
         "play": _play,
         "voice": _voice,
+        "demo": _demo,
         "bode": _bode,
     }
     try:

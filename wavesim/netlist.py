@@ -159,6 +159,40 @@ LC_LOWPASS_1K: Netlist = tuple(
     replace(p, value=5 * p.value) if p.kind in ("L", "C") else p for p in LC_LOWPASS_5
 )
 
+# The high-pass that goes with LC_LOWPASS_1K: 5th-order Butterworth, 1 kHz, 50 Ohm at both
+# ends. Its series capacitors have no pin on ground and need the longer links of
+# FixedFormat(capacitor_link_shift=2) to settle in 32 ticks (docs/13).
+LC_HIGHPASS_1K: Netlist = (
+    Part("Vs", "V", 1, 0, 50.0),
+    Part("L1", "L", 1, 0, 12.9e-3),
+    Part("C2", "C", 1, 2, 1.97e-6),
+    Part("L3", "L", 2, 0, 3.98e-3),
+    Part("C4", "C", 2, 3, 1.97e-6),
+    Part("L5", "L", 3, 0, 12.9e-3),
+    Part("RL", "R", 3, 0, 50.0),
+)
+
+# A series L and C ringing at 1 kHz with Q = 100: at 1 kHz the voltage on C grows to 100
+# times the source, and a click rings for some 0.1 s.
+RESONATOR: Netlist = (
+    Part("Vs", "V", 1, 0, 50.0),
+    Part("L1", "L", 1, 2, 0.796),
+    Part("C1", "C", 2, 0, 31.8e-9),
+)
+
+# DETECTOR with values for a sound on a carrier of 12 kHz: D1, C1 and R1 follow the
+# envelope, R2 and C2 take off the carrier, C3 takes off the direct voltage.
+AM_DETECTOR: Netlist = (
+    Part("Vs", "V", 1, 0, 50.0),
+    Part("D1", "D", 1, 2),
+    Part("C1", "C", 2, 0, 10e-9),
+    Part("R1", "R", 2, 0, 10e3),
+    Part("R2", "R", 2, 3, 10e3),
+    Part("C2", "C", 3, 0, 8.2e-9),
+    Part("C3", "C", 3, 4, 100e-9),
+    Part("RL", "R", 4, 0, 100e3),
+)
+
 # Figure 11: twin-T notch at 1/(2 pi R C) = 1.59 kHz. Two paths meet at the output.
 TWIN_T: Netlist = (
     Part("Vs", "V", 1, 0, 50.0),

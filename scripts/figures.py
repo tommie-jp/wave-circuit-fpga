@@ -1,8 +1,9 @@
 """Draw the figures of the fences in docs/ and point to them so GitHub can show them.
 
-GitHub does not draw ```circuit, ```graph or ```scope fences. This script renders every such
-fence in docs/*.md to an SVG under docs/out/<kind>/ and writes one image line right
-after the fence. It also writes a label comment as the first line inside the fence
+GitHub does not draw ```circuit, ```graph, ```scope or ```plantuml fences. This script
+renders every such fence in docs/*.md to an SVG under docs/out/<kind>/ and writes one image
+line right after the fence (the first three with tommie-fence, the last with the plantuml
+command). It also writes a label comment as the first line inside the fence
 (``# 回路図 (tommie-fence の circuit フェンス)``), because GitHub does not show the language
 of a fence either. Files named ``*.en.md`` get English labels. The image lines and the
 labels are written here; do not edit them by hand.
@@ -32,11 +33,13 @@ FIGURE_NAMES = {
         "circuit": "回路図",
         "graph": "グラフ",
         "scope": "オシロスコープの画面",
+        "plantuml": "図",
     },
     "en": {
         "circuit": "Schematic",
         "graph": "Graph",
         "scope": "Oscilloscope screen",
+        "plantuml": "Diagram",
     },
 }
 KINDS = tuple(FIGURE_NAMES["ja"])
@@ -50,7 +53,8 @@ _OPEN = re.compile(r"^( {0,3})(`{3,}|~{3,})\s*([^\s`]*)")
 _CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*$")
 _FIGURE_LINE = re.compile(rf"^ *!\[[^\]]*\]\({OUT_DIR_NAME}/(?:{'|'.join(KINDS)})/[^)\s]+\.svg\)$")
 # The label line in either language, so a label in the wrong language is replaced too.
-_LABEL_LINE = re.compile(r"^ *# .+ \((?:tommie-fence の \S+ フェンス|tommie-fence \S+ fence)\)$")
+_TOOL = r"(?:tommie-fence|PlantUML)"
+_LABEL_LINE = re.compile(rf"^ *[#'] .+ \((?:{_TOOL} の \S+ フェンス|{_TOOL} \S+ fence)\)$")
 
 
 @dataclass(frozen=True)
@@ -81,7 +85,7 @@ def _closes(line: str, opened: _Opened) -> bool:
 
 
 def find_fences(lines: list[str]) -> list[Fence]:
-    """Closed figure fences (```circuit, ```graph, ```scope), in order.
+    """Closed figure fences (```circuit, ```graph, ```scope, ```plantuml), in order.
 
     Other fences are skipped over whole, so a figure fence shown inside one is not taken.
     """
@@ -150,9 +154,11 @@ def _language(base: str) -> str:
 
 def label_line(fence: Fence, language: str) -> str:
     name = FIGURE_NAMES[language][fence.kind]
+    # a comment of the fence's own language
+    mark, tool = ("'", "PlantUML") if fence.kind == "plantuml" else ("#", "tommie-fence")
     if language == "en":
-        return f"{fence.indent}# {name} (tommie-fence {fence.kind} fence)"
-    return f"{fence.indent}# {name} (tommie-fence の {fence.kind} フェンス)"
+        return f"{fence.indent}{mark} {name} ({tool} {fence.kind} fence)"
+    return f"{fence.indent}{mark} {name} ({tool} の {fence.kind} フェンス)"
 
 
 def with_figures(text: str, base: str) -> str:
@@ -183,11 +189,38 @@ def _cli(kind: str) -> Path:
     return path
 
 
+def _render_plantuml(sources: list[Path], out_dir: Path) -> None:
+    """One SVG a plantuml fence, named as figure_paths names them."""
+    command = shutil.which("plantuml")
+    if command is None:
+        raise FileNotFoundError("plantuml is missing: it draws the ```plantuml fences")
+    for path in sources:
+        lines = path.read_text(encoding="utf-8").split("\n")
+        fences = find_fences(lines)
+        for fence, relative in zip(fences, figure_paths(path.stem, fences), strict=True):
+            if fence.kind != "plantuml":
+                continue
+            run = subprocess.run(
+                [command, "-tsvg", "-nometadata", "-charset", "UTF-8", "-pipe"],
+                input="\n".join(lines[fence.open + 1 : fence.close]),
+                capture_output=True,
+                encoding="utf-8",
+                timeout=120,
+                check=False,
+            )
+            if run.returncode != 0:
+                reason = run.stderr.strip()
+                raise RuntimeError(f"plantuml could not draw {path.stem}:\n{reason}")
+            (out_dir / Path(relative).name).write_text(run.stdout, encoding="utf-8")
+
+
 def _render(kind: str, sources: list[Path]) -> None:
     """Draw into a scratch directory first, so a failed run leaves the old figures in place."""
     out_dir = DOCS_DIR / OUT_DIR_NAME / kind
     with tempfile.TemporaryDirectory() as scratch:
-        if sources:
+        if sources and kind == "plantuml":
+            _render_plantuml(sources, Path(scratch))
+        elif sources:
             command = ["node", str(_cli(kind)), "render", *map(str, sources), "--out", scratch]
             run = subprocess.run(
                 [*command, *RENDER_OPTIONS[kind]],
@@ -242,7 +275,8 @@ def main(arguments: list[str]) -> int:
                 if any(fence.kind == kind for fence in find_fences(text.split("\n")))
             ]
             _render(kind, sources)
-    except (OSError, RuntimeError) as error:  # node or the CLI is missing, or a fence is broken
+    # node or a CLI is missing, a fence is broken, or plantuml does not come back
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(error, file=sys.stderr)
         return 1
     for path in stale:

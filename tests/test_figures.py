@@ -1,7 +1,10 @@
 """The image lines that let GitHub show the figures of the fences."""
 
+import shutil
+
 import pytest
 
+from scripts import figures
 from scripts.figures import figure_paths, find_fences, main, with_figures
 
 ONE_OF_EACH = """# 題
@@ -172,3 +175,33 @@ def test_keeps_the_indent_of_the_fence_on_the_label_line():
     result = with_figures("- 項目\n\n  ```circuit\n  a\n  ```\n", "05-例")
 
     assert "  ```circuit\n  # 回路図 (tommie-fence の circuit フェンス)\n  a\n" in result
+
+
+PLANTUML = "```plantuml\n@startuml\nA -> B\n@enduml\n```\n"
+
+
+def test_draws_plantuml_fences_and_labels_them_with_its_comment():
+    result = with_figures(PLANTUML, "14-例")
+
+    assert result.startswith("```plantuml\n' 図 (PlantUML の plantuml フェンス)\n@startuml\n")
+    assert "```\n\n![図](out/plantuml/14-例.svg)\n" in result
+    assert with_figures(result, "14-例") == result
+
+
+@pytest.mark.skipif(shutil.which("plantuml") is None, reason="needs plantuml")
+def test_renders_a_plantuml_fence_to_svg(tmp_path):
+    document = tmp_path / "14-例.md"
+    document.write_text(PLANTUML, encoding="utf-8")
+
+    figures._render_plantuml([document], tmp_path)
+
+    assert "<svg" in (tmp_path / "14-例.svg").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(shutil.which("plantuml") is None, reason="needs plantuml")
+def test_a_broken_plantuml_fence_is_an_error(tmp_path):
+    document = tmp_path / "14-例.md"
+    document.write_text("```plantuml\n@startuml\nA -> -> ->\n@enduml\n```\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="14-例"):
+        figures._render_plantuml([document], tmp_path)

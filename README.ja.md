@@ -338,6 +338,7 @@ npm install                            # 図を描く道具 (tommie-fence) を�
 この README と `docs/` のメモの回路図とグラフは、[tommie-fence](https://github.com/tommie-jp/tommie-fence) で描いている。
 回路図は [circuit-fence](https://github.com/tommie-jp/tommie-fence/tree/main/packages/circuit-fence)、グラフは [graph-fence](https://github.com/tommie-jp/tommie-fence/tree/main/packages/graph-fence) である。
 どちらも Markdown の中に YAML のフェンス (` ```circuit `・` ```graph `) として書き、部品・つなぎ方・データを文字で持つ。
+構成や順番の図は、PlantUML のフェンス (` ```plantuml `) で描く。
 
 GitHub はフェンスを図にしないので、`scripts/figures.py` がフェンスを SVG (`docs/out/`) に描き、フェンスの直後にその画像の行を置く。
 フェンスの 1 行目のコメント (`# 回路図 (tommie-fence の circuit フェンス)` など) は、何の図かを示す名札である。
@@ -364,6 +365,7 @@ VS Code に tommie-fence の拡張 ([Releases](https://github.com/tommie-jp/tomm
 | [11 部品ごとの計算方法で tick を減らす](docs/11-部品ごとの計算方法でtickを減らす.md) | 部品が自分の情報だけで決める係数と、8 回路での tick 数 | [English](docs/11-fewer-ticks-with-per-part-rules.en.md) |
 | [12 実機のリアルタイム動作を JTAG で確かめる方法](docs/12-実機のリアルタイム動作をJTAGで確かめる方法.md) | 外に回路をつながずに、実時間で動いていることを JTAG で確かめる方法と、自動テスト (線形とダイオードの回路は実機で確認) | [English](docs/12-checking-real-time-operation-over-jtag.en.md) |
 | [13 部品 1 個から中波ラジオまでのテストの方針](docs/13-部品1個から中波ラジオまでのテストの方針.md) | 部品 1 個の仮想 VNA テストから段を踏む順番と、LTspice・モデル・FPGA の比べ方 (線形とダイオードの回路は FPGA で突き合わせた) | [English](docs/13-test-plan-from-single-parts-to-the-am-radio.en.md) |
+| [14 音を USB で通して回路を耳と数値で確かめる](docs/14-USBで音を通して回路を確かめる.md) | PC の音を FPGA の回路に通して鳴らす方法と、7 回路の実機の突き合わせ・周波数特性・波形 | — |
 
 ## ライセンス
 

@@ -54,7 +54,8 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
 - `hwtest/` — 実機 (またはシミュレーション) で計測して合否を決める。`design.py` が載せる回路と最上位の Verilog、`source.py` が入力の列 (Python と Verilog の両方)、`expect.py` が整数のモデルの期待値、
   `meter.py` が JTAG の読み書きと判定、`run.py` が入口。JTAG の口と、ビルド・書き込みの道具は、別の公開リポジトリ
   [tommie-circuit-workbook](https://github.com/tommie-jp/tommie-circuit-workbook) の作業ツリーから呼ぶ (写さない)。場所は環境変数 `TOMMIE_CIRCUIT_WORKBOOK`
-  USB シリアルで音を通す方は `audio.py` が入口。`frame.py` が PC との通信の形、`sounds.py` がテストに使う音、
+  USB シリアルで音を通す方は `audio.py` が入口。`circuits.py` が通す回路の一覧 (出力・入力の大きさ・スピーカーの音量)、
+  `frame.py` が PC との通信の形、`sounds.py` がテストに使う音、
   `bode.py` が周波数ごとの利得と位相の測定と図 (graph フェンス)、`serial_board.py` が実機、`serial_sim.py` が iverilog。
   I2S の送り手は教科書の物を呼ぶ。出力は `out/audio/`。
   **BL616 は送りと受けを同時に流すと字を落とすので、塊を送ってから返事を待つ** (同時に流さない)
@@ -69,7 +70,8 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
   - `docs/images/` — リポジトリのサムネ (GitHub の Social preview と README の頭の絵)。
     `gen_social_preview.py` が英語と日本語の SVG と PNG を書く (headless Chrome で焼く)。
     収束の曲線は README の図4 と同じ値なので、図4 を直したらこちらも直す
-- `scripts/figures.py` — `docs/` のフェンス (回路図・グラフ・オシロスコープの画面) を SVG に描き、フェンスの 1 行目に名札のコメント、フェンスの直後に画像の行を書く
+- `scripts/figures.py` — `docs/` のフェンス (回路図・グラフ・オシロスコープの画面・PlantUML の図) を SVG に描き、フェンスの 1 行目に名札のコメント、フェンスの直後に画像の行を書く。
+  PlantUML の図は `plantuml` コマンドが要る
 - `.github/workflows/ci.yml` — テストと ruff (Python 3.11 と 3.12)。テストはコアの数だけ並列に回す。
   Markdown と図 (`docs/out/`・`docs/images/`) だけを直したときは回らない (テストが読むのは `docs/` の CSV だけ)。図は描き直さない
 - `.github/workflows/markdown.yml` — Markdown の lint。どの変更でも回る
@@ -81,16 +83,17 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest pytest-xdist
-.venv/bin/python -m pytest                        # 901 件、約 230 秒 (3 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 951 件、約 230 秒 (3 割は中波 AM ラジオ)
 .venv/bin/python -m pytest -n auto --dist worksteal  # 並列に回す。4 コアで約 60 秒 (CI と同じ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
 .venv/bin/python -m experiments.rtl_resources     # Verilog を合成して掛け算器の数と最高周波数を出す (yosys と nextpnr が要る)
 .venv/bin/python -m hwtest.run bridge             # 実機で計測する (SRAM に書く)。--sim はボード無し、--broken coef は不合格になるのが正しい
 .venv/bin/python -m hwtest.audio check            # テストの音を実機との間で往復させる (pyserial が要る。--sim はボード無し)
-.venv/bin/python -m hwtest.audio check --circuit lc-low-pass-1k  # 回路を載せて、整数のモデルと 1 ビットも違わないことを見る
+.venv/bin/python -m hwtest.audio check --circuit lc-low-pass-1k  # 回路を載せて、整数のモデルと 1 ビットも違わないことを見る (--rate 46875 は鳴らすときの速さ)
 .venv/bin/python -m hwtest.audio play sweep --circuit lc-low-pass-1k --verify  # 突き合わせてからスピーカーで鳴らす (音のファイルも指せる。--volume-db で音量、既定は -24)
 .venv/bin/python -m hwtest.audio voice            # マイクで録音し (ビープの後に 8 秒)、素通しとローパスの順で鳴らす
+.venv/bin/python -m hwtest.audio demo             # 全部の回路を、素通し → 回路の順に鳴らす (--circuit で 1 つだけ)
 .venv/bin/python -m hwtest.audio bode --circuit lc-low-pass-1k  # 整数のモデルでボード線図 (--board で実機を測る)
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
 .venv/bin/python -m experiments.ltspice_decks     # 仮想 VNA の代表の回路の LTspice のネットリストを spice/ に書く
@@ -111,6 +114,7 @@ uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は p
 .venv/bin/python -m experiments.link_resistance     # 線の抵抗の決め方と tick の数
 .venv/bin/python -m experiments.feedback_circuits   # 正帰還の回路 (約 10 分)
 .venv/bin/python -m experiments.memo_figures       # docs/07 のグラフの数字 (CSV と点列) を出す
+.venv/bin/python -m experiments.audio_figures waves  # docs/14 の波形の CSV (bode を指すと、実機で周波数特性を測る)
 .venv/bin/python -m experiments.part_rules         # 部品ごとの係数と tick の数 (約 15 分)
 
 npm install                                       # 図を描く道具を入れる (最初の 1 回)

@@ -12,7 +12,7 @@ from .meter import CannotMeasure
 RTL = Path(__file__).resolve().parents[1] / "rtl"
 SOURCES = ("serial_tb.v", "serial_uart.v", "wave_serial.v")
 WIRE = ("wave_thru.v",)
-CIRCUIT_MODULES = ("wave_part.v", "wave_net.v")  # what a linear wave_circuit is made of
+CIRCUIT_MODULES = ("wave_part.v", "wave_net.v", "wave_diode.v")  # what a wave_circuit is made of
 
 
 class SimLink:
@@ -20,7 +20,7 @@ class SimLink:
     ``speaker`` then holds the samples the speaker took, zeros left out."""
 
     def __init__(self, work: Path, build: int, audio_clocks: int = 576, circuit: str | None = None):
-        """``circuit`` is the Verilog of a linear wave_circuit; None is the wire."""
+        """``circuit`` is the Verilog of a wave_circuit; None is the wire."""
         self.work, self.build, self.audio_clocks = Path(work), build, audio_clocks
         self.circuit = circuit
         self.speaker: list[int] = []
