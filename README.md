@@ -366,6 +366,7 @@ Each note starts with its conclusion. The notes were written in Japanese; the li
 | [12 Checking real-time operation on the board over JTAG](docs/12-checking-real-time-operation-over-jtag.en.md) | How to check over JTAG, with no external circuit, that the engine runs in real time, and automated tests (linear and diode circuits checked on the board; the Japanese memo has the results) | [Japanese](docs/12-実機のリアルタイム動作をJTAGで確かめる方法.md) |
 | [13 Test plan: from single parts to the medium-wave AM radio](docs/13-test-plan-from-single-parts-to-the-am-radio.en.md) | The order of stages starting from virtual VNA tests of one part, and how LTspice, the models and the FPGA are compared (a plan; linear and diode circuits have been compared with the FPGA, the Japanese memo has the results) | [Japanese](docs/13-部品1個から中波ラジオまでのテストの方針.md) |
 | [14 Checking the circuits by ear and by numbers with sound over USB](docs/14-USBで音を通して回路を確かめる.md) (Japanese) | Sending the sound of a PC through a circuit on the FPGA to its speaker; seven circuits compared with the model, their frequency responses and waveforms | [Japanese](docs/14-USBで音を通して回路を確かめる.md) |
+| [15 Buck converter schematic](docs/15-buck-converter-schematic.en.md) | Schematic of a circuit that makes about 5 V from 12 V, and what is missing to run it with this method (figure only; not run yet) | [Japanese](docs/15-降圧コンバーターの回路図.md) |
 
 ## License
 
