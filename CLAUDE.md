@@ -49,7 +49,7 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
   `wave_meter.v` は実機の計測の回路 (サンプルの合図を作り、クロック・遅れ・出力の CRC を数え、LED0 を点滅させる。docs/12)、
   `wave_noise.v` (擬似乱数) と `wave_am.v` (ゲルマラジオに入れる AM の波) はその入力を作る。
   `meter_tb.v` はそのテストベンチ、`meter.cst` は実機のピン。
-  `wave_serial.v` は PC と音をやり取りする回路 (ボードの USB シリアルで受けた塊を回路に通し、PC に返すか I2S のアンプへ出す)、
+  `wave_serial.v` は PC と音をやり取りする回路 (ボードの USB シリアルで受けた塊を回路に通し、PC に返すか I2S のアンプへ出す。回路の手前のゲインも、塊の合間の命令で変わる)、
   `serial_uart.v` はその UART (2 Mbps)、`wave_thru.v` は回路の代わりに入れる素通し、`serial_tb.v` はテストベンチ、`serial.cst` はピン
 - `hwtest/` — 実機 (またはシミュレーション) で計測して合否を決める。`design.py` が載せる回路と最上位の Verilog、`source.py` が入力の列 (Python と Verilog の両方)、`expect.py` が整数のモデルの期待値、
   `meter.py` が JTAG の読み書きと判定、`run.py` が入口。JTAG の口と、ビルド・書き込みの道具は、別の公開リポジトリ
@@ -83,7 +83,7 @@ Verilog は、参照モデルのうちの整数のモデルと 1 ビットも違
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install numpy pytest pytest-xdist
-.venv/bin/python -m pytest                        # 951 件、約 230 秒 (3 割は中波 AM ラジオ)
+.venv/bin/python -m pytest                        # 964 件、約 230 秒 (3 割は中波 AM ラジオ)
 .venv/bin/python -m pytest -n auto --dist worksteal  # 並列に回す。4 コアで約 60 秒 (CI と同じ)
 uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は pyproject.toml)
 .venv/bin/python -m experiments.compare_ltspice   # LTspice との比較
@@ -94,6 +94,7 @@ uvx ruff check . && uvx ruff format --check .      # lint と整形 (設定は p
 .venv/bin/python -m hwtest.audio play sweep --circuit lc-low-pass-1k --verify  # 突き合わせてからスピーカーで鳴らす (音のファイルも指せる。--volume-db で音量、既定は -24)
 .venv/bin/python -m hwtest.audio voice            # マイクで録音し (ビープの後に 8 秒)、素通しとローパスの順で鳴らす
 .venv/bin/python -m hwtest.audio demo             # 全部の回路を、素通し → 回路の順に鳴らす (--circuit で 1 つだけ)
+.venv/bin/python -m hwtest.audio knob             # クリッパを鳴らしながら、打ち込んだ数字でゲインを変える (実機では未検証)
 .venv/bin/python -m hwtest.audio bode --circuit lc-low-pass-1k  # 整数のモデルでボード線図 (--board で実機を測る)
 .venv/bin/python -m experiments.finer_steps       # 刻みを細かくした参照の計算と LTspice の差
 .venv/bin/python -m experiments.ltspice_decks     # 仮想 VNA の代表の回路の LTspice のネットリストを spice/ に書く

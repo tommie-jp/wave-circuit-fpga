@@ -10,13 +10,15 @@ bytes when it sends and receives at the same time. All numbers are little-endian
 ``options``: bit 0 starts over (the circuit's waves and states, the speaker's queue),
 bits 4 to 7 halve the speaker's volume that many times. ``PROCESS`` answers with the
 output of every sample; ``PLAY`` sends the outputs to the speaker and answers with none.
+``GAIN`` has one sample, the gain x 256: from then on every sample is multiplied by it on
+its way into the circuit (:func:`amplified`). It is 1 when the board starts.
 """
 
 from __future__ import annotations
 
 import struct
 import zlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -24,11 +26,13 @@ import numpy as np
 
 from .meter import CannotMeasure
 
-PROCESS, PLAY = 1, 2
+PROCESS, PLAY, GAIN = 1, 2, 3
 MAX_BLOCK = 2048  # samples; the input buffer of rtl/wave_serial.v
 PROCESS_BLOCK = 1024  # an answer of 4 KB, which the BL616 passes on whole
 SAMPLE_BITS = 24
 MAX_VOLUME_SHIFT = 15
+GAIN_ONE = 256  # the gain has 8 bits below the point
+MAX_GAIN = 65535 / GAIN_ONE  # and 16 bits in all
 _REQUEST = struct.Struct("<2sBBH")
 _REPLY = struct.Struct("<2sBBHIHI")
 _REQUEST_MAGIC, _REPLY_MAGIC = b"\xa5\x5a", b"\x5a\xa5"
@@ -57,6 +61,23 @@ def request(cmd: int, words: np.ndarray, *, reset: bool = False, volume_shift: i
         raise ValueError(f"volume_shift must be 0 to {MAX_VOLUME_SHIFT}")
     header = _REQUEST.pack(_REQUEST_MAGIC, cmd, volume_shift << 4 | reset, words.size)
     return header + words.astype("<i4").view(np.uint8).reshape(-1, 4)[:, :3].tobytes()
+
+
+def _gain_word(gain: float) -> int:
+    if not 0.0 <= gain <= MAX_GAIN:  # also refuses nan
+        raise ValueError(f"the gain must be 0 to {MAX_GAIN:.2f}")
+    return round(gain * GAIN_ONE)
+
+
+def gain_request(gain: float) -> bytes:
+    return request(GAIN, np.array([_gain_word(gain)]))
+
+
+def amplified(words: np.ndarray, gain: float) -> np.ndarray:
+    """What the board makes of the samples before the circuit, bit for bit."""
+    limit = 1 << (SAMPLE_BITS - 1)
+    scaled = (np.asarray(words, np.int64) * _gain_word(gain) + GAIN_ONE // 2) // GAIN_ONE
+    return np.clip(scaled, -limit, limit - 1)
 
 
 def reply_length(cmd: int, count: int) -> int:
@@ -117,4 +138,26 @@ def play(
     underruns = 0
     for reply in _exchange(link, _blocks(PLAY, words, block, volume_shift), build):
         underruns = reply.underruns
+    return underruns
+
+
+def play_with_gain(
+    link: Link,
+    blocks: Iterable[np.ndarray],
+    build: int,
+    volume_shift: int,
+    new_gain: Callable[[], float | None],
+) -> int:
+    """Play blocks one by one, asking ``new_gain`` before each whether the gain changes
+    (None: it stays). Returns the underruns.
+
+    The gain goes out between two blocks, when the board is not sending: nothing is on the
+    line in both directions at once."""
+    underruns = 0
+    for number, words in enumerate(blocks):
+        gain = new_gain()
+        if gain is not None:
+            process_block(link, gain_request(gain), build)
+        sent = request(PLAY, words, reset=number == 0, volume_shift=volume_shift)
+        underruns = process_block(link, sent, build).underruns
     return underruns
