@@ -366,6 +366,7 @@ VS Code に tommie-fence の拡張 ([Releases](https://github.com/tommie-jp/tomm
 | [12 実機のリアルタイム動作を JTAG で確かめる方法](docs/12-実機のリアルタイム動作をJTAGで確かめる方法.md) | 外に回路をつながずに、実時間で動いていることを JTAG で確かめる方法と、自動テスト (線形とダイオードの回路は実機で確認) | [English](docs/12-checking-real-time-operation-over-jtag.en.md) |
 | [13 部品 1 個から中波ラジオまでのテストの方針](docs/13-部品1個から中波ラジオまでのテストの方針.md) | 部品 1 個の仮想 VNA テストから段を踏む順番と、LTspice・モデル・FPGA の比べ方 (線形とダイオードの回路は FPGA で突き合わせた) | [English](docs/13-test-plan-from-single-parts-to-the-am-radio.en.md) |
 | [14 音を USB で通して回路を耳と数値で確かめる](docs/14-USBで音を通して回路を確かめる.md) | PC の音を FPGA の回路に通して鳴らす方法と、7 回路の実機の突き合わせ・周波数特性・波形 | — |
+| [15 降圧コンバーターの回路図](docs/15-降圧コンバーターの回路図.md) | 12 V から約 5 V を作る回路の図と、この方式で動かすのに足りないもの (図だけ。まだ動かしていない) | [English](docs/15-buck-converter-schematic.en.md) |
 
 ## ライセンス
 
