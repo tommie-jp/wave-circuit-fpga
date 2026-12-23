@@ -45,6 +45,7 @@ class Circuit:
     demo_level: float | None = None  # the same for the demo sound alone, when it differs
     carrier_hz: float = 0.0  # above 0: the sound is the envelope of this carrier
     link_shift: int = 0  # FixedFormat.capacitor_link_shift
+    max_gain: float = 0.0  # how far `audio knob` may turn the input up; 0: it has no knob
 
     @property
     def fmt(self) -> FixedFormat:
@@ -83,7 +84,9 @@ CIRCUITS = {
         level=8.0, demo_level=1 / 8,
     ),
     "clipper": Circuit(
-        CLIPPER, 2, "two diodes clip at about 0.6 V", "scale", drive=8.0, level=2.6
+        # at 32 a full-scale sound is 8 V, all the 24 bits of the input hold
+        CLIPPER, 2, "two diodes clip at about 0.6 V", "scale", drive=8.0, level=2.6,
+        max_gain=32.0,
     ),
     "detector": Circuit(
         AM_DETECTOR, 4, "gets the sound back from a 12 kHz carrier", "scale",

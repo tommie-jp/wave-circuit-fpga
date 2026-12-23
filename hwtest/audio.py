@@ -7,6 +7,7 @@ model, the speaker, and Bode plots.
     python -m hwtest.audio play sweep --circuit lc-low-pass-1k --verify   # to the speaker
     python -m hwtest.audio voice                        # record, then play it plain and filtered
     python -m hwtest.audio demo                         # every circuit in turn, by ear
+    python -m hwtest.audio knob                         # type a gain while the clipper plays
     python -m hwtest.audio bode --circuit lc-low-pass-1k            # in the integer model
     python -m hwtest.audio bode --circuit lc-low-pass-1k --board    # on the board
 
@@ -19,12 +20,16 @@ fail, 2 could not be measured. The board needs what hwtest/run.py needs, and pys
 from __future__ import annotations
 
 import argparse
+import itertools
 import math
+import queue
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -277,6 +282,69 @@ def _demo(args) -> int:
     return EXIT_PASS if gaps == 0 else EXIT_FAIL
 
 
+def _typed_gains(lines, gains: queue.Queue, max_gain: float) -> None:
+    """Put every gain that is typed into ``gains``, and None at `q` or the end."""
+    for line in lines:
+        text = line.strip()
+        if text in ("q", "quit"):
+            break
+        try:
+            gain = float(text)
+        except ValueError:
+            gain = math.nan
+        if 0.0 <= gain <= max_gain:
+            gains.put(gain)
+        elif text:
+            print(f"  a gain is a number from 0 to {max_gain:g}; q ends", flush=True)
+    gains.put(None)
+
+
+def _knob(args) -> int:
+    """Play a sound over and over; a gain typed meanwhile goes to the board."""
+    rate = sounds.SPEAKER_RATE_HZ
+    circuit = circuits.CIRCUITS[args.circuit]
+    shift = speaker_shift(args.volume_db, circuit.level)
+    words = speaker_words(args.sound)  # as it is: the board multiplies it
+    gains: queue.Queue = queue.Queue()
+    gains.put(circuit.drive)
+    ended = False
+
+    def new_gain() -> float | None:
+        nonlocal ended
+        newest = None
+        while not gains.empty():
+            gain = gains.get()
+            if gain is None:
+                ended = True
+            else:
+                newest = gain
+        if newest is not None:
+            print(f"  gain {newest:g}", flush=True)
+        return newest
+
+    def blocks() -> Iterator[np.ndarray]:
+        starts = range(0, words.size, frame.MAX_BLOCK)
+        for at in itertools.cycle(starts):
+            if ended:
+                return
+            yield words[at : at + frame.MAX_BLOCK]
+
+    with serial_board.open_board(circuits.verilog(args.circuit, rate)) as (link, build):
+        print(
+            f"build {build:08x}: {args.sound} through {args.circuit}, over and over. "
+            f"Type a gain from 0 to {circuit.max_gain:g} and Enter; q ends",
+            flush=True,
+        )
+        reader = threading.Thread(
+            target=_typed_gains, args=(sys.stdin, gains, circuit.max_gain), daemon=True
+        )
+        reader.start()
+        underruns = frame.play_with_gain(link, blocks(), build, shift, new_gain)
+        time.sleep(DRAIN_SECONDS)
+    print(f"  gaps in the sound: {underruns}")
+    return EXIT_PASS if underruns == 0 else EXIT_FAIL
+
+
 def _bode(args) -> int:
     name = args.circuit
     rate = sounds.MEASURE_RATE_HZ
@@ -353,6 +421,13 @@ def main(argv: list[str] | None = None) -> int:
     demo.add_argument(
         "--volume-db", type=float, default=DEFAULT_VOLUME_DB, help="default %(default)s"
     )
+    knob = commands.add_parser("knob", help="change the gain while a sound plays")
+    knob.add_argument("sound", nargs="?", default="scale", help="as for play; default %(default)s")
+    turned = [n for n, c in circuits.CIRCUITS.items() if c.max_gain]
+    knob.add_argument("--circuit", choices=turned, default=turned[0])
+    knob.add_argument(
+        "--volume-db", type=float, default=DEFAULT_VOLUME_DB, help="default %(default)s"
+    )
     plot = commands.add_parser("bode", help="gain and phase over the audio band")
     linear = [n for n, c in circuits.CIRCUITS.items() if c.reference is not None]
     plot.add_argument("--circuit", choices=[THRU, *linear], default="lc-low-pass-1k")
@@ -364,6 +439,7 @@ def main(argv: list[str] | None = None) -> int:
         "play": _play,
         "voice": _voice,
         "demo": _demo,
+        "knob": _knob,
         "bode": _bode,
     }
     try:

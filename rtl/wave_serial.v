@@ -10,6 +10,9 @@
 // The speaker takes its samples from a queue. A block that does not fit waits, and its
 // reply waits with it, which keeps the PC at the speed of the speaker.
 //
+// A gain, set by a request of its own between two blocks, multiplies every sample on its
+// way into the circuit. It is 1 after power-up and stays until the next such request.
+//
 // `led` blinks while samples leave (to the PC or to the speaker) and is dark otherwise.
 `timescale 1ns / 1ps
 `default_nettype none
@@ -40,12 +43,13 @@ module wave_serial #(
     output wire               led
 );
     localparam [31:0] POLY = 32'hEDB88320;  // CRC-32, the one of zlib
-    localparam [7:0]  PLAY = 8'd2;
+    localparam [7:0]  PLAY = 8'd2, GAIN = 8'd3;
+    localparam [15:0] GAIN_ONE = 16'd256;   // the gain has 8 bits below the point
     localparam [4:0]  HEADER_LAST = 5'd15;  // a reply's header has 16 bytes
 
     localparam [3:0] S_MAGIC0 = 0, S_MAGIC1 = 1, S_CMD = 2, S_OPTIONS = 3, S_COUNT0 = 4,
                      S_COUNT1 = 5, S_DATA = 6, S_FETCH = 7, S_LOAD = 8, S_RUN = 9,
-                     S_PUSH = 10, S_HEADER = 11, S_OUTPUT = 12, S_CRC = 13;
+                     S_PUSH = 10, S_HEADER = 11, S_OUTPUT = 12, S_CRC = 13, S_SCALE = 14;
 
     function [31:0] crc_next(input [31:0] crc, input [7:0] value);
         integer i;
@@ -94,7 +98,17 @@ module wave_serial #(
     end
 
     wire        playing_block = cmd == PLAY;
-    wire [15:0] words_back = playing_block ? 16'd0 : count;
+    wire        gain_block = cmd == GAIN;
+    wire [15:0] words_back = playing_block || gain_block ? 16'd0 : count;
+
+    // ---- the gain ----
+    reg  [15:0]        gain = GAIN_ONE;
+    reg  signed [40:0] product = 0;
+    wire signed [40:0] amplified = (product + 41'sd128) >>> 8;  // to the nearest, halves up
+    wire signed [23:0] amplified_limited = amplified > 41'sd8388607 ? 24'sh7FFFFF
+                                         : amplified < -41'sd8388608 ? 24'sh800000
+                                         : amplified[23:0];
+    always @(posedge clk) product <= $signed(sample_q) * $signed({1'b0, gain});
 
     // ---- the speaker's queue ----
     reg [15:0] queue [0:(1 << FIFO_AW) - 1];
@@ -235,13 +249,15 @@ module wave_serial #(
                         end else begin
                             index <= 0;
                             rst <= options[0];
+                            if (gain_block) gain <= low_bytes;
                             state <= playing_block ? S_FETCH : S_HEADER;
                         end
                     end
                 end
-                S_FETCH: state <= S_LOAD;   // `sample_q` follows `index`
+                S_FETCH: state <= S_SCALE;  // `sample_q` follows `index`
+                S_SCALE: state <= S_LOAD;   // `product` follows `sample_q`
                 S_LOAD: begin
-                    source <= sample_q;
+                    source <= amplified_limited;
                     start <= 1'b1;
                     state <= S_RUN;
                 end

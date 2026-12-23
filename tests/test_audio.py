@@ -5,8 +5,10 @@ measurement. The second half simulates rtl/wave_serial.v with iverilog, with
 rtl/wave_thru.v (output = input) in the place of a circuit.
 """
 
+import queue
 import shutil
 import struct
+import time
 import zlib
 from contextlib import contextmanager, nullcontext
 
@@ -144,6 +146,42 @@ def test_play_sends_every_sample_and_reports_underruns():
     assert [struct.unpack("<H", s[4:6])[0] for s in link.sent] == [2048, 2048, 904]
 
 
+def test_gain_request_carries_the_gain_times_256_as_its_one_sample():
+    assert frame.gain_request(2.5) == b"\xa5\x5a\x03\x00\x01\x00\x80\x02\x00"
+
+
+@pytest.mark.parametrize("gain", [-0.1, 256.0, float("nan")])
+def test_gain_that_the_board_cannot_hold_is_refused(gain):
+    with pytest.raises(ValueError, match="gain"):
+        frame.gain_request(gain)
+
+
+def test_amplified_rounds_to_the_nearest_and_stops_at_24_bits():
+    assert frame.amplified([1, -1, 3, 1 << 22, -(1 << 23)], 2.5).tolist() == [
+        3,  # 2.5: a half goes up
+        -2,
+        8,
+        (1 << 23) - 1,
+        -(1 << 23),
+    ]
+
+
+def test_gain_goes_out_before_the_next_block_and_only_when_it_changes():
+    link = EchoLink()
+    gains = iter([8.0, None, 2.0, None])
+    words = np.arange(4)
+
+    frame.play_with_gain(link, [words] * 4, BUILD, 5, lambda: next(gains))
+
+    assert [s[2] for s in link.sent] == [3, 2, 2, 3, 2, 2]
+    assert [s for s in link.sent if s[2] == frame.GAIN] == [
+        frame.gain_request(8.0),
+        frame.gain_request(2.0),
+    ]
+    # only the first block starts over; a change of the gain leaves the circuit running
+    assert [s[3] for s in link.sent if s[2] == frame.PLAY] == [0x51, 0x50, 0x50, 0x50]
+
+
 # ---- the test sounds ----
 
 
@@ -273,6 +311,42 @@ def test_speaker_sample_stops_at_the_limit_of_16_bits(tmp_path):
     frame.play(link, words, BUILD, volume_shift=0, block=16)
 
     assert link.speaker == [32767, -32768] * 8
+
+
+@needs_iverilog
+def test_gain_multiplies_the_samples_until_it_is_set_again(tmp_path):
+    words = np.array([0, 1, -1, 3, -3, 1 << 22, -(1 << 22), (1 << 23) - 1, -(1 << 23)])
+    block = frame.request(frame.PROCESS, words, reset=True)  # starting over keeps the gain
+    gains = [2.5, 0.0, frame.MAX_GAIN, 1.0]
+    requests = [block]
+    for gain in gains:
+        requests += [frame.gain_request(gain), block, block]
+    lengths = [frame.reply_length(s[2], 1 if s[2] == frame.GAIN else words.size) for s in requests]
+    link = serial_sim.SimLink(tmp_path, BUILD)
+
+    replies = [
+        frame.parse_reply(data, sent, BUILD).words.tolist()
+        for sent, data in zip(requests, link.transfer(requests, lengths), strict=True)
+    ]
+
+    assert replies[0] == words.tolist()  # 1 after power-up
+    for i, gain in enumerate(gains):
+        expected = frame.amplified(words, gain).tolist()
+        assert replies[1 + 3 * i : 4 + 3 * i] == [[], expected, expected]
+
+
+@needs_iverilog
+def test_speaker_plays_on_while_the_gain_changes(tmp_path):
+    words = np.arange(1, 101) * 64
+    play = [frame.request(frame.PLAY, words, reset=i == 0) for i in range(3)]
+    requests = [play[0], frame.gain_request(3.0), play[1], frame.gain_request(0.5), play[2]]
+    lengths = [frame.reply_length(sent[2], 0) for sent in requests]
+    link = serial_sim.SimLink(tmp_path, BUILD)
+
+    answers = list(link.transfer(requests, lengths))
+
+    assert frame.parse_reply(answers[-1], requests[-1], BUILD).underruns == 0
+    assert link.speaker == [int(w * gain) >> 3 for gain in (1, 3, 0.5) for w in words]
 
 
 # ---- a circuit in the place of the wire ----
@@ -538,6 +612,24 @@ def test_circuit_on_the_simulated_board_matches_the_integer_model_bit_for_bit(tm
     assert got.tolist() == circuits.expected(name, words, RATE).tolist()
 
 
+@needs_iverilog
+def test_clipper_whose_gain_changes_on_the_way_matches_the_integer_model(tmp_path):
+    """The circuit is not started over: its waves and states go on from the old gain."""
+    sound = sounds.tone(500.0, 192, RATE)
+    gains, parts = (8.0, 1.5, 32.0), np.split(sound, 3)
+    requests = []
+    for i, (gain, part) in enumerate(zip(gains, parts, strict=True)):
+        requests += [frame.gain_request(gain), frame.request(frame.PROCESS, part, reset=i == 0)]
+    lengths = [frame.reply_length(s[2], (len(s) - 6) // 3) for s in requests]
+    link = serial_sim.SimLink(tmp_path, BUILD, circuit=circuits.verilog("clipper", RATE))
+
+    answers = zip(requests, link.transfer(requests, lengths), strict=True)
+    got = np.concatenate([frame.parse_reply(data, sent, BUILD).words for sent, data in answers])
+
+    inputs = np.concatenate([frame.amplified(p, g) for g, p in zip(gains, parts, strict=True)])
+    assert got.tolist() == circuits.expected("clipper", inputs, RATE).tolist()
+
+
 # ---- the loudness of the speaker ----
 
 # the sounds that bring the most out of each circuit, found over every test sound
@@ -578,6 +670,31 @@ def test_demo_sound_is_neither_louder_than_asked_nor_lost(name):
     # the notch and the high-pass take the low notes away: the sweep starts silent
     if name not in ("lc-high-pass-1k",):
         assert louder >= 0.25
+
+
+KNOBS = [name for name, circuit in circuits.CIRCUITS.items() if circuit.max_gain]
+
+
+@pytest.mark.parametrize("name", KNOBS)
+def test_gain_of_the_drive_gives_the_input_the_pc_used_to_make(name):
+    circuit = circuits.CIRCUITS[name]
+    words = sounds.noise(1000)
+
+    amplified = frame.amplified(words, circuit.drive)
+
+    assert amplified.tolist() == circuit.input_words(words, RATE).tolist()
+
+
+@pytest.mark.parametrize("name", KNOBS)
+def test_knob_turned_all_the_way_up_fits_the_registers_and_the_volume(name):
+    circuit = circuits.CIRCUITS[name]
+    turned = audio.speaker_shift(-24.0, circuit.level) - audio.volume_shift(-24.0)
+    for words in (LOUDEST[name](), sounds.noise(RATE // 20)):
+        inputs = frame.amplified(words, circuit.max_gain)
+
+        out = circuits.expected(name, inputs, RATE)  # refuses an overflow
+
+        assert np.abs(out).max() / sounds.FULL_SCALE / 2.0**turned <= 2.0
 
 
 def test_level_of_the_demo_sound_is_only_for_that_sound():
@@ -658,3 +775,42 @@ def test_demo_refuses_a_wrong_volume_before_the_board_is_touched(monkeypatch, ca
 
     assert audio.main(["demo", "--volume-db", "3"]) == audio.EXIT_CANNOT_MEASURE
     assert "the volume is" in capsys.readouterr().err
+
+
+# ---- the gain typed while a sound plays ----
+
+
+def test_typed_gains_are_taken_and_anything_else_is_explained(capsys):
+    gains = queue.Queue()
+
+    audio._typed_gains(["2.5\n", "\n", "loud\n", "33\n", "nan\n", "0\n", "q\n", "7\n"], gains, 32.0)
+
+    assert [gains.get() for _ in range(gains.qsize())] == [2.5, 0.0, None]
+    assert capsys.readouterr().out.count("from 0 to 32") == 3
+
+
+def test_knob_plays_the_sound_over_and_over_and_sends_the_typed_gain(monkeypatch, capsys):
+    link = EchoLink()
+
+    class Typing:
+        """Types 3 after some blocks, and q some blocks later."""
+
+        def __iter__(self):
+            for blocks, text in ((5, "3\n"), (60, "q\n")):
+                while len(link.sent) < blocks:
+                    time.sleep(0.001)
+                yield text
+
+    monkeypatch.setattr(audio.sys, "stdin", Typing())
+    monkeypatch.setattr(audio.serial_board, "open_board", lambda c=None: nullcontext((link, BUILD)))
+
+    assert audio.main(["knob", "clicks"]) == audio.EXIT_PASS
+
+    changes = [sent for sent in link.sent if sent[2] == frame.GAIN]
+    assert changes == [frame.gain_request(8.0), frame.gain_request(3.0)]  # it starts at the drive
+    assert link.sent[0] == changes[0]
+    clicks = audio.test_sounds(RATE)["clicks"]
+    played = words_of([sent for sent in link.sent if sent[2] == frame.PLAY])
+    assert played.size > clicks.size  # it began again
+    assert played.tolist() == np.resize(clicks, played.size).tolist()
+    assert "gain 3" in capsys.readouterr().out
